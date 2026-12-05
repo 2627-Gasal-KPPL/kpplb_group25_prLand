@@ -1,9 +1,11 @@
 """Runs the GitHub CLI (gh). Every call to GitHub goes through run_gh."""
 import json
+import re
 import subprocess
 
 TIMEOUT_SECONDS = 30
 OFFLINE_ERRORS = ("dial tcp", "error connecting", "no such host")
+PR_NOT_FOUND = re.compile(r"Could not resolve to a PullRequest with the number of (\d+)")
 
 
 class GhError(Exception):
@@ -28,6 +30,9 @@ def user_message(stderr):
     """Turn what gh wrote when it failed into a message from the use cases."""
     if "not a git repository" in stderr:
         return "This folder is not a Git repository"
+    not_found = PR_NOT_FOUND.search(stderr)
+    if not_found:
+        return f"PR {not_found.group(1)} not found"
     if any(error in stderr for error in OFFLINE_ERRORS):
         return "Cannot connect to GitHub"
     lines = stderr.strip().splitlines()

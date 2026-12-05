@@ -4,7 +4,7 @@ import asyncio
 from textual.screen import Screen
 from textual.widgets import DataTable, Header, Input, Static
 
-from prland import pull_requests
+from prland import browser, pull_requests
 from prland.commands import USAGE, parse_command
 from prland.gh import GhError
 
@@ -23,6 +23,7 @@ class PRListScreen(Screen):
         yield Input(placeholder=f"Type a command: {', '.join(USAGE.values())}")
 
     async def on_mount(self):
+        self.prs = {}
         table = self.query_one(DataTable)
         table.add_columns("#", "Title", "Checks")
         table.can_focus = False
@@ -47,6 +48,8 @@ class PRListScreen(Screen):
             self.app.exit()
         elif command.name == "list":
             await self.show_list()
+        elif command.name == "open":
+            await self.open_pr(command.number)
 
     def answer(self, text):
         self.query_one("#answer").update(text)
@@ -71,6 +74,30 @@ class PRListScreen(Screen):
     def fill_table(self, prs):
         table = self.query_one(DataTable)
         table.clear()
+        self.prs = {pr.number: pr for pr in prs}
         for pr in prs:
             table.add_row(f"#{pr.number}", pr.title, pr.checks, key=str(pr.number))
         table.display = bool(prs)
+
+    def chosen_number(self):
+        if not self.prs:
+            return None
+        table = self.query_one(DataTable)
+        return int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
+
+    async def open_pr(self, number):
+        """R3: open the typed PR, or the one chosen in the list."""
+        number = number or self.chosen_number()
+        if number is None:
+            self.answer("Please enter a PR number")
+            return
+        try:
+            url = await asyncio.to_thread(self.url_of, number)
+        except GhError as error:
+            self.answer(str(error))
+            return
+        self.answer(await asyncio.to_thread(browser.open_page, number, url))
+
+    def url_of(self, number):
+        pr = self.prs.get(number)
+        return pr.url if pr else pull_requests.get_url(number)
