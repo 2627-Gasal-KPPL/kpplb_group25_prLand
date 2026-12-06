@@ -16,6 +16,7 @@ class PRListScreen(Screen):
     BINDINGS = [
         ("up", "move_cursor(-1)", "Choose the PR above"),
         ("down", "move_cursor(1)", "Choose the PR below"),
+        ("escape", "go_back", "Back to the list"),
     ]
 
     def compose(self):
@@ -49,6 +50,11 @@ class PRListScreen(Screen):
             return
         table = self.query_one(DataTable)
         table.move_cursor(row=table.cursor_row + rows)
+
+    def action_go_back(self):
+        """Go back to the list when the PR details are shown."""
+        if self.query_one(PRDetails).display:
+            self.show_list()
 
     async def on_input_submitted(self, event: Input.Submitted):
         """Run the typed command and show the answer."""
