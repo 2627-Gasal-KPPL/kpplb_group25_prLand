@@ -1,4 +1,4 @@
-"""The list of open PRs (UC1) and the command line under it."""
+"""The list of open PRs (UC1), the PR details (UC2), and the command line under them."""
 import asyncio
 
 from textual.screen import Screen
@@ -7,6 +7,7 @@ from textual.widgets import DataTable, Header, Input, Static
 from prland import browser, pull_requests
 from prland.commands import USAGE, parse_command
 from prland.gh import GhError
+from prland.ui.pr_details import PRDetails
 
 
 class PRListScreen(Screen):
@@ -19,6 +20,7 @@ class PRListScreen(Screen):
     def compose(self):
         yield Header()
         yield DataTable(cursor_type="row")
+        yield PRDetails(id="details")
         yield Static(id="answer")
         yield Input(placeholder=f"Type a command: {', '.join(USAGE.values())}")
 
@@ -27,10 +29,16 @@ class PRListScreen(Screen):
         table = self.query_one(DataTable)
         table.add_columns("#", "Title", "Checks")
         table.can_focus = False
+        self.query_one(PRDetails).display = False
         self.query_one(Input).focus()
         await self.show_list()
 
     def action_move_cursor(self, rows):
+        """Choose a PR in the list, or scroll the PR details when they are shown."""
+        details = self.query_one(PRDetails)
+        if details.display:
+            details.scroll_relative(y=rows, animate=False)
+            return
         table = self.query_one(DataTable)
         table.move_cursor(row=table.cursor_row + rows)
 
@@ -44,18 +52,26 @@ class PRListScreen(Screen):
         except ValueError as error:
             self.answer(str(error))
             return
-        if command.name == "exit":
-            self.app.exit()
-        elif command.name == "list":
-            await self.show_list()
-        elif command.name == "open":
-            await self.open_pr(command.number)
+        await getattr(self, f"command_{command.name}")(command)
+
+    async def command_list(self, _):
+        await self.show_list()
+
+    async def command_view(self, command):
+        await self.view_pr(command.number)
+
+    async def command_open(self, command):
+        await self.open_pr(command.number)
+
+    async def command_exit(self, _):
+        self.app.exit()
 
     def answer(self, text):
         self.query_one("#answer").update(text)
 
     async def show_list(self):
         """R1: get the open PRs and show them, or show why they cannot be shown."""
+        self.query_one(PRDetails).display = False
         table = self.query_one(DataTable)
         table.loading = True
         try:
@@ -79,14 +95,46 @@ class PRListScreen(Screen):
             table.add_row(f"#{pr.number}", pr.title, pr.status, key=str(pr.number))
         table.display = bool(prs)
 
+    def show_details(self):
+        self.query_one(DataTable).display = False
+        self.query_one(PRDetails).display = True
+
+    def shown_widget(self):
+        """The list or the PR details, whichever is shown now."""
+        details = self.query_one(PRDetails)
+        return details if details.display else self.query_one(DataTable)
+
     def chosen_number(self):
+        """The PR shown in the details, or the PR chosen in the list."""
+        details = self.query_one(PRDetails)
+        if details.display:
+            return details.pr.number
         if not self.prs:
             return None
         table = self.query_one(DataTable)
         return int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
 
+    async def view_pr(self, number):
+        """R2: get the typed or chosen PR again and show its details."""
+        number = number or self.chosen_number()
+        if number is None:
+            self.answer("Please enter a PR number")
+            return
+        shown = self.shown_widget()
+        shown.loading = True
+        try:
+            pr = await asyncio.to_thread(pull_requests.get_pr, number)
+        except GhError as error:
+            self.answer(str(error))
+            return
+        finally:
+            shown.loading = False
+        self.query_one(PRDetails).show_pr(pr)
+        self.show_details()
+        self.answer("")
+
     async def open_pr(self, number):
-        """R3: open the typed PR, or the one chosen in the list."""
+        """R3: open the typed PR, or the chosen one."""
         number = number or self.chosen_number()
         if number is None:
             self.answer("Please enter a PR number")
