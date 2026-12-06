@@ -23,6 +23,7 @@ the PR chosen in the list.
 | Key     | What it does                                              |
 |---------|-----------------------------------------------------------|
 | `↑` `↓` | Choose a PR in the list, or scroll the PR details         |
+| `Esc`   | Go back to the list from the PR details                   |
 
 Example:
 ```
