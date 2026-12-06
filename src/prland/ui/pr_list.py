@@ -1,6 +1,7 @@
 """The list of open PRs (UC1), the PR details (UC2), and the command line under them."""
 import asyncio
 
+from textual import work
 from textual.screen import Screen
 from textual.widgets import DataTable, Header, Input, Static
 
@@ -32,7 +33,7 @@ class PRListScreen(Screen):
         table.can_focus = False
         self.query_one(PRDetails).display = False
         self.query_one(Input).focus()
-        await self.show_list()
+        self.show_list()
 
     def check_commands(self):
         """Stop at start if a command in USAGE has no command_<name> method."""
@@ -62,13 +63,13 @@ class PRListScreen(Screen):
         await getattr(self, f"command_{command.name}")(command)
 
     async def command_list(self, _):
-        await self.show_list()
+        self.show_list()
 
     async def command_view(self, command):
-        await self.view_pr(command.number)
+        self.view_pr(command.number)
 
     async def command_open(self, command):
-        await self.open_pr(command.number)
+        self.open_pr(command.number)
 
     async def command_exit(self, _):
         self.app.exit()
@@ -76,17 +77,20 @@ class PRListScreen(Screen):
     def answer(self, text):
         self.query_one("#answer").update(text)
 
+    @work(exclusive=True, group="command")
     async def show_list(self):
         """R1: get the open PRs and show them, or show why they cannot be shown."""
         self.query_one(PRDetails).display = False
         table = self.query_one(DataTable)
+        table.display = True
         table.loading = True
         try:
             prs = await asyncio.to_thread(pull_requests.list_open)
             answer = "" if prs else await self.no_prs_message()
         except GhError as error:
             prs, answer = [], str(error)
-        table.loading = False
+        finally:
+            table.loading = False
         self.fill_table(prs)
         self.answer(answer)
 
@@ -121,6 +125,7 @@ class PRListScreen(Screen):
         table = self.query_one(DataTable)
         return int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
 
+    @work(exclusive=True, group="command")
     async def view_pr(self, number):
         """R2: get the typed or chosen PR again and show its details."""
         number = number or self.chosen_number()
@@ -140,6 +145,7 @@ class PRListScreen(Screen):
         self.show_details()
         self.answer("")
 
+    @work(exclusive=True, group="command")
     async def open_pr(self, number):
         """R3: open the typed PR, or the chosen one."""
         number = number or self.chosen_number()
