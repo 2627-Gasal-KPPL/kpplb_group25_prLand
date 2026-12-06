@@ -76,7 +76,7 @@ class PRListScreen(Screen):
         table.clear()
         self.prs = {pr.number: pr for pr in prs}
         for pr in prs:
-            table.add_row(f"#{pr.number}", pr.title, pr.checks, key=str(pr.number))
+            table.add_row(f"#{pr.number}", pr.title, pr.status, key=str(pr.number))
         table.display = bool(prs)
 
     def chosen_number(self):

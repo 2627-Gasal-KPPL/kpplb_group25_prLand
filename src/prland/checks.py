@@ -1,6 +1,14 @@
-"""Turns the checks of a PR into the words pass, fail, pending and none."""
+"""Turns the checks of a PR into Check objects and into one word for all of them."""
+from dataclasses import dataclass
+
 FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    result: str  # pass, fail, or pending
 
 
 def check_result(check):
@@ -12,11 +20,18 @@ def check_result(check):
     return "pass" if result in PASSED else "pending"
 
 
+def to_check(check):
+    """One check from gh as a Check."""
+    # A CheckRun has a name; a StatusContext has a context instead.
+    name = check.get("name") or check.get("context")
+    return Check(name, check_result(check))
+
+
 def overall_status(checks):
-    """One word for all checks of a PR: the worst result, or none without checks."""
+    """One word for a list of Checks: the worst result, or none without checks."""
     if not checks:
         return "none"
-    results = {check_result(check) for check in checks}
+    results = {check.result for check in checks}
     for word in ("fail", "pending"):
         if word in results:
             return word
