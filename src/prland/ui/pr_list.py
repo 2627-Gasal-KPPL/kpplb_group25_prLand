@@ -25,6 +25,7 @@ class PRListScreen(Screen):
         yield Input(placeholder=f"Type a command: {', '.join(USAGE.values())}")
 
     async def on_mount(self):
+        self.check_commands()
         self.prs = {}
         table = self.query_one(DataTable)
         table.add_columns("#", "Title", "Checks")
@@ -32,6 +33,12 @@ class PRListScreen(Screen):
         self.query_one(PRDetails).display = False
         self.query_one(Input).focus()
         await self.show_list()
+
+    def check_commands(self):
+        """Stop at start if a command in USAGE has no command_<name> method."""
+        missing = [name for name in USAGE if not hasattr(self, f"command_{name}")]
+        if missing:
+            raise RuntimeError(f"No command_ method for: {', '.join(missing)}")
 
     def action_move_cursor(self, rows):
         """Choose a PR in the list, or scroll the PR details when they are shown."""
