@@ -31,7 +31,7 @@ Example:
 
 ## Data Storage
 PRLand saves nothing. It gets the open PRs from `gh pr list --json` every time
-the list is shown. One PR looks like this:
+the list is shown. The list shows at most 100 PRs, the newest first. One PR looks like this:
 ```json
 {"number": 24, "title": "Add list of PRs",
  "url": "https://github.com/2627-Gasal-KPPL/kpplb_group25_prLand/pull/24",
