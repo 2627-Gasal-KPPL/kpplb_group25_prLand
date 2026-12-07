@@ -26,6 +26,6 @@ def parse_command(text):
 def parse_number(arguments):
     """Turn the words after a command, such as 24 or #24, into a PR number."""
     text = arguments[0].removeprefix("#")
-    if len(arguments) > 1 or not text.isdigit() or int(text) == 0:
+    if len(arguments) > 1 or not text.isdecimal() or int(text) == 0:
         raise ValueError("Please enter a PR number")
     return int(text)
