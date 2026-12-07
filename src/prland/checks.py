@@ -1,4 +1,6 @@
-"""Turns the checks of a PR into the words pass, fail, pending and none."""
+"""Turns the checks of a PR into Check objects and into one word for all of them."""
+from dataclasses import dataclass
+
 # STALE: GitHub stopped waiting for the check, so it will never finish.
 FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
