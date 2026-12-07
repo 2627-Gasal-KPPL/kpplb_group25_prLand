@@ -5,7 +5,8 @@
 ## UC1: List Pull Requests
 - **Actor:** Developer
 - **Requirement:** R1
-- **Precondition:** The app is installed on the developer's computer
+- **Precondition:** The app is installed on the developer's computer, and `gh` is installed
+  and logged in with `gh auth login`
 - **Main steps:**
   1. Developer runs the app inside a Git repository folder, or types `list` to get the list again
   2. App gets the open PRs of the current repository from GitHub

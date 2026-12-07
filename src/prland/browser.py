@@ -13,7 +13,7 @@ def open_page(number, url):
     try:
         result = subprocess.run([sys.executable, "-c", OPEN_PAGE, url],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, timeout=TIMEOUT_SECONDS)
+                                stderr=subprocess.DEVNULL, timeout=TIMEOUT_SECONDS, check=False)
         opened = result.returncode == 0
     except subprocess.TimeoutExpired:
         opened = False

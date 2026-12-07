@@ -15,15 +15,20 @@ class GhError(Exception):
 def run_gh(*args):
     """Run gh with the given arguments and return its JSON output."""
     try:
-        result = subprocess.run(["gh", *args], capture_output=True, text=True,
+        result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False,
                                 timeout=TIMEOUT_SECONDS)
     except FileNotFoundError:
         raise GhError("The gh command is not installed") from None
     except subprocess.TimeoutExpired:
         raise GhError("Cannot connect to GitHub") from None
+    except OSError as error:
+        raise GhError(f"Cannot run gh: {error.strerror}") from None
     if result.returncode != 0:
         raise GhError(user_message(result.stderr))
-    return json.loads(result.stdout)
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        raise GhError("gh gave an answer PRLand cannot read") from None
 
 
 def user_message(stderr):

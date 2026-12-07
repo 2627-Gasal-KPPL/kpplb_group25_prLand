@@ -76,7 +76,7 @@ The Checks column shows one word for all checks of a PR:
 
 | Word      | When                                                  |
 |-----------|-------------------------------------------------------|
-| `fail`    | At least one check failed, was cancelled or timed out |
+| `fail`    | At least one check failed, had an error, was cancelled, timed out, could not start, needs an action, or is stale |
 | `pending` | No check failed, and at least one is not finished     |
 | `pass`    | All checks passed, were skipped or are neutral        |
 | `none`    | The PR has no checks                                  |

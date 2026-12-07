@@ -1,7 +1,9 @@
 """The list of open PRs (UC1), the PR details (UC2), and the command line under them."""
 import asyncio
+from typing import ClassVar
 
 from textual import work
+from textual.binding import BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Header, Input, Static
 
@@ -13,7 +15,7 @@ from prland.ui.pr_details import PRDetails
 
 class PRListScreen(Screen):
     DEFAULT_CSS = "PRListScreen DataTable { height: 1fr; } PRListScreen #answer { padding: 0 1; }"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         ("up", "move_cursor(-1)", "Choose the PR above"),
         ("down", "move_cursor(1)", "Choose the PR below"),
         ("escape", "go_back", "Back to the list"),
