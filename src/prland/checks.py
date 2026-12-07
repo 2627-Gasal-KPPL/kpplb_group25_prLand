@@ -1,5 +1,6 @@
 """Turns the checks of a PR into the words pass, fail, pending and none."""
-FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
+# STALE: GitHub stopped waiting for the check, so it will never finish.
+FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 
 
