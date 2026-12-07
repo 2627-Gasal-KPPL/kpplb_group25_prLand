@@ -37,6 +37,7 @@ class PRDetails(VerticalScroll):
         ))
         self.scroll_home(animate=False)
 
+
 def checks_table(checks):
     """A table of the checks, with a color for each result."""
     table = Table("Name", "Result", box=None, padding=(0, 3, 0, 0))
