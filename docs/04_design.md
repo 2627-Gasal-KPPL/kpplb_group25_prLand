@@ -51,8 +51,8 @@ was and the line above the command line shows the message.
 
 ## Data Storage
 PRLand saves nothing. It gets the open PRs from `gh pr list --json` every time
-the list is shown. `view` always gets the PR again with `gh pr view --json`, so
-the details are never old. Both ask for the same fields. One PR looks like this:
+the list is shown. The list shows at most 100 PRs, the newest first. `view`
+always gets the PR again with `gh pr view --json`, so the details are never old. Both ask for the same fields. One PR looks like this:
 ```json
 {"number": 23, "title": "docs: add sprint 1 use cases and diagram",
  "url": "https://github.com/2627-Gasal-KPPL/kpplb_group25_prLand/pull/23",
