@@ -1,0 +1,44 @@
+"""Runs the GitHub CLI (gh). Every call to GitHub goes through run_gh."""
+import json
+import re
+import subprocess
+
+TIMEOUT_SECONDS = 30
+OFFLINE_ERRORS = ("dial tcp", "error connecting", "no such host")
+PR_NOT_FOUND = re.compile(r"Could not resolve to a PullRequest with the number of (\d+)")
+
+
+class GhError(Exception):
+    """gh failed. The message can be shown to the user as it is."""
+
+
+def run_gh(*args):
+    """Run gh with the given arguments and return its JSON output."""
+    try:
+        result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False,
+                                timeout=TIMEOUT_SECONDS)
+    except FileNotFoundError:
+        raise GhError("The gh command is not installed") from None
+    except subprocess.TimeoutExpired:
+        raise GhError("Cannot connect to GitHub") from None
+    except OSError as error:
+        raise GhError(f"Cannot run gh: {error.strerror}") from None
+    if result.returncode != 0:
+        raise GhError(user_message(result.stderr))
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        raise GhError("gh gave an answer PRLand cannot read") from None
+
+
+def user_message(stderr):
+    """Turn what gh wrote when it failed into a message from the use cases."""
+    if "not a git repository" in stderr:
+        return "This folder is not a Git repository"
+    not_found = PR_NOT_FOUND.search(stderr)
+    if not_found:
+        return f"PR {not_found.group(1)} not found"
+    if any(error in stderr for error in OFFLINE_ERRORS):
+        return "Cannot connect to GitHub"
+    lines = stderr.strip().splitlines()
+    return lines[0] if lines else "gh failed"
