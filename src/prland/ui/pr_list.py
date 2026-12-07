@@ -153,7 +153,7 @@ class PRListScreen(Screen):
         self.show_details()
         self.answer("")
 
-    @work(exclusive=True, group="command")
+    @work
     async def open_pr(self, number):
         """R3: open the typed PR, or the chosen one."""
         number = number or self.chosen_number()
