@@ -44,3 +44,50 @@
   - PR not found: app shows `PR <number> not found`
   - No internet: app shows `Cannot connect to GitHub`
   - Browser cannot be opened: app shows `Cannot open the browser. Link: <url>`
+
+## UC4: Merge a Pull Request
+- **Actor:** Developer
+- **Requirement:** R4
+- **Precondition:** The list (UC1) or the PR details (UC2) is shown
+- **Main steps:**
+  1. Developer types `merge <number>`, or chooses a PR in the list (UC1) or details (UC2) and types `merge`
+  2. App gets the latest PR details from GitHub and checks that it is open, not a draft, and all checks pass
+  3. App asks the developer to confirm the merge
+  4. Developer types `yes`
+  5. App checks that the PR has not changed since step 2, merges it on GitHub, saves the merge in the history, and shows `Merged PR <number>`
+- **Wrong input:**
+  - Empty or not a number: app shows `Please enter a PR number`
+  - PR not found: app shows `PR <number> not found`
+  - PR is already merged or closed: app shows `PR <number> is already merged` or `PR <number> is closed`
+  - PR is a draft: app shows `Cannot merge PR <number>: PR is a draft`
+  - Checks failed, pending, or none: app shows `Cannot merge PR <number>: checks failed`, `Cannot merge PR <number>: checks are still running`, or `Cannot merge PR <number>: no checks have passed`
+  - Developer types anything other than `yes`: app shows `Merge cancelled`
+  - PR changed since it was checked: app shows `PR <number> changed since it was checked. Run merge again`
+  - No internet: app shows `Cannot connect to GitHub`
+
+## UC5: Clean Up After a Merged Pull Request
+- **Actor:** Developer
+- **Requirement:** R5
+- **Precondition:** The list (UC1) or the PR details (UC2) is shown
+- **Main steps:**
+  1. Developer types `cleanup <number>`, or chooses a PR and types `cleanup`
+  2. App checks on GitHub that the PR is merged
+  3. App deletes the local branch and any local worktree for that PR, saves the cleanup in the history, and shows `Cleaned up PR <number>`
+- **Wrong input:**
+  - Empty or not a number: app shows `Please enter a PR number`
+  - PR not found: app shows `PR <number> not found`
+  - PR is not merged: app shows `PR <number> is not merged`
+  - Local branch or worktree is currently checked out: app shows `Cannot delete the checked-out branch`
+  - No local branch or worktree to delete: app shows `No local branch or worktree for PR <number>`
+  - No internet: app shows `Cannot connect to GitHub`
+
+## UC6: View Action History
+- **Actor:** Developer
+- **Requirement:** R6
+- **Precondition:** The app is open
+- **Main steps:**
+  1. Developer types `history`
+  2. App reads the saved merge and clean-up history
+  3. App shows each saved action with its type, PR number, title, and time
+- **Wrong input:**
+  - No history saved yet: app shows `No history yet`
