@@ -5,6 +5,7 @@ USAGE = {
     "list": "list",
     "view": "view <number>",
     "open": "open <number>",
+    "merge": "merge <number>",
     "exit": "exit",
 }
 

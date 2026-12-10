@@ -7,7 +7,7 @@ from textual.binding import BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Header, Input, Static
 
-from prland import browser, pull_requests
+from prland import browser, merge, pull_requests
 from prland.commands import USAGE, parse_command
 from prland.gh import GhError
 from prland.ui.pr_details import PRDetails
@@ -31,6 +31,7 @@ class PRListScreen(Screen):
     async def on_mount(self):
         self.check_commands()
         self.prs = {}
+        self.pending_merge = None
         table = self.query_one(DataTable)
         table.add_columns("#", "Title", "Checks")
         table.can_focus = False
@@ -55,12 +56,21 @@ class PRListScreen(Screen):
 
     def action_go_back(self):
         """Go back to the list when the PR details are shown."""
+        self.pending_merge = None
         if self.query_one(PRDetails).display:
             self.show_list()
 
     async def on_input_submitted(self, event: Input.Submitted):
-        """Run the typed command and show the answer."""
+        """Run the typed command or handle merge confirmation."""
         event.input.value = ""
+        if self.pending_merge is not None:
+            pr = self.pending_merge
+            self.pending_merge = None
+            if event.value.strip().lower() == "yes":
+                self.confirm_merge(pr)
+            else:
+                self.answer("Merge cancelled")
+            return
         if not event.value.strip():
             return
         try:
@@ -79,6 +89,9 @@ class PRListScreen(Screen):
     async def command_open(self, command):
         self.open_pr(command.number)
 
+    async def command_merge(self, command):
+        self.merge_pr(command.number)
+
     async def command_exit(self, _):
         self.app.exit()
 
@@ -86,7 +99,7 @@ class PRListScreen(Screen):
         self.query_one("#answer").update(text)
 
     @work(exclusive=True, group="command")
-    async def show_list(self):
+    async def show_list(self, status_message=""):
         """R1: get the open PRs and show them, or show why they cannot be shown."""
         self.query_one(PRDetails).display = False
         table = self.query_one(DataTable)
@@ -100,7 +113,7 @@ class PRListScreen(Screen):
         finally:
             table.loading = False
         self.fill_table(prs)
-        self.answer(answer)
+        self.answer(answer or status_message)
 
     async def no_prs_message(self):
         repo = await asyncio.to_thread(pull_requests.repo_name)
@@ -170,3 +183,40 @@ class PRListScreen(Screen):
     def url_of(self, number):
         pr = self.prs.get(number)
         return pr.url if pr else pull_requests.get_url(number)
+
+    @work(exclusive=True, group="command")
+    async def merge_pr(self, number):
+        """R4: check that a PR can be merged and ask the user to confirm."""
+        number = number or self.chosen_number()
+        if number is None:
+            self.answer("Please enter a PR number")
+            return
+        shown = self.shown_widget()
+        shown.loading = True
+        try:
+            pr = await asyncio.to_thread(pull_requests.get_pr, number)
+        except GhError as error:
+            self.answer(str(error))
+            return
+        finally:
+            shown.loading = False
+        reason = merge.check_mergeable(pr)
+        if reason:
+            self.answer(reason)
+            return
+        self.pending_merge = pr
+        self.answer(f"Merge PR #{pr.number} ({pr.title})? Type yes to confirm, or anything else to cancel")
+
+    @work(exclusive=True, group="command")
+    async def confirm_merge(self, pr):
+        """R4: merge the confirmed PR, record it in history, and refresh the list."""
+        shown = self.shown_widget()
+        shown.loading = True
+        try:
+            message = await asyncio.to_thread(merge.merge_pr, pr)
+        except GhError as error:
+            self.answer(str(error))
+            return
+        finally:
+            shown.loading = False
+        self.show_list(message)
