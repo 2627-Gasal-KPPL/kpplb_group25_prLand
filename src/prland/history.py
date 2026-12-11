@@ -1,4 +1,5 @@
 """Saves merge and clean-up actions to ~/.prland/history.json."""
+import errno
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,7 +12,12 @@ def record_action(action, pr, repo, path=None):
     target = Path(path) if path is not None else HISTORY_PATH
     entries = []
     if target.exists():
-        entries = json.loads(target.read_text(encoding="utf-8"))
+        try:
+            entries = json.loads(target.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            entries = None
+        if not isinstance(entries, list):
+            raise OSError(errno.EINVAL, "Cannot read the history file")
     entries.append({
         "action": action,
         "repo": repo,

@@ -11,7 +11,7 @@ from textual.widgets import Input, Static
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from prland import merge
+from prland import history, merge
 from prland.checks import Check
 from prland.gh import user_message
 from prland.pull_requests import PullRequest
@@ -77,6 +77,23 @@ class TestMergeUnit(unittest.TestCase):
             user_message("Head branch was modified. Update and try again."),
             "PR changed since it was checked. Run merge again",
         )
+
+    def test_damaged_history_file(self):
+        pr = make_pr()
+        for raw in ("{broken", "{}"):
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as tmp:
+                hist_file = Path(tmp) / "history.json"
+                hist_file.write_text(raw, encoding="utf-8")
+                with self.assertRaises(OSError) as ctx:
+                    history.record_action("merge", pr, "org/repo", path=hist_file)
+                self.assertEqual(ctx.exception.strerror, "Cannot read the history file")
+                self.assertEqual(hist_file.read_text(encoding="utf-8"), raw)
+                with (
+                    patch("prland.pull_requests.get_pr", return_value=pr),
+                    patch("prland.merge.run_gh_text", return_value=""),
+                ):
+                    result = merge.merge_pr(pr, repo="org/repo", history_path=hist_file)
+                self.assertEqual(result, "Merged PR 25 (could not save history: Cannot read the history file)")
 
 
 class TestMergeUI(unittest.IsolatedAsyncioTestCase):

@@ -79,6 +79,7 @@
   - PR is not merged: app shows `PR <number> is not merged`
   - Local branch or worktree is currently checked out: app shows `Cannot delete the checked-out branch`
   - No local branch or worktree to delete: app shows `No local branch or worktree for PR <number>`
+  - Worktree has unsaved changes: app shows `Worktree has unsaved changes. Worktree not deleted`
   - No internet: app shows `Cannot connect to GitHub`
 
 ## UC6: View Action History
@@ -91,3 +92,4 @@
   3. App shows each saved action with its type, PR number, title, and time
 - **Wrong input:**
   - No history saved yet: app shows `No history yet`
+  - History file is damaged: app shows `Cannot read the history file`
