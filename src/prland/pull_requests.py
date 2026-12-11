@@ -6,7 +6,7 @@ from prland.gh import run_gh
 
 LIST_LIMIT = 100
 # The list and the details ask gh for the same fields, so both get the same PullRequest.
-FIELDS = "number,title,url,author,headRefName,baseRefName,reviewDecision,statusCheckRollup"
+FIELDS = "number,title,url,author,headRefName,baseRefName,headRefOid,state,isDraft,reviewDecision,statusCheckRollup"
 REVIEW_WORDS = {
     "APPROVED": "Approved",
     "CHANGES_REQUESTED": "Changes requested",
@@ -25,6 +25,9 @@ class PullRequest:
     base: str               # the branch to merge into
     review: str             # a word from review_label()
     checks: list[Check]
+    head_oid: str = ""      # head commit SHA, used to detect changes before merge
+    state: str = "OPEN"     # OPEN, MERGED, or CLOSED
+    is_draft: bool = False
 
     @property
     def status(self):
@@ -48,6 +51,9 @@ def to_pull_request(row):
         base=row["baseRefName"],
         review=review_label(row["reviewDecision"]),
         checks=[to_check(check) for check in row["statusCheckRollup"]],
+        head_oid=row.get("headRefOid", ""),
+        state=row.get("state", "OPEN"),
+        is_draft=bool(row.get("isDraft", False)),
     )
 
 

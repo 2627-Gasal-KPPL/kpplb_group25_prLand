@@ -12,8 +12,8 @@ class GhError(Exception):
     """gh failed. The message can be shown to the user as it is."""
 
 
-def run_gh(*args):
-    """Run gh with the given arguments and return its JSON output."""
+def run_gh_text(*args):
+    """Run gh with the given arguments and return its plain text output."""
     try:
         result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False,
                                 timeout=TIMEOUT_SECONDS)
@@ -25,8 +25,13 @@ def run_gh(*args):
         raise GhError(f"Cannot run gh: {error.strerror}") from None
     if result.returncode != 0:
         raise GhError(user_message(result.stderr))
+    return result.stdout
+
+
+def run_gh(*args):
+    """Run gh with the given arguments and return its JSON output."""
     try:
-        return json.loads(result.stdout)
+        return json.loads(run_gh_text(*args))
     except json.JSONDecodeError:
         raise GhError("gh gave an answer PRLand cannot read") from None
 
@@ -40,5 +45,8 @@ def user_message(stderr):
         return f"PR {not_found.group(1)} not found"
     if any(error in stderr for error in OFFLINE_ERRORS):
         return "Cannot connect to GitHub"
+    lowered = stderr.lower()
+    if "head branch was modified" in lowered or "match-head-commit" in lowered or "does not match" in lowered:
+        return "PR changed since it was checked. Run merge again"
     lines = stderr.strip().splitlines()
     return lines[0] if lines else "gh failed"
