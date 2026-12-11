@@ -1,7 +1,12 @@
 """Reads a command the user typed, such as open 24."""
 from dataclasses import dataclass
 
-USAGE = {"list": "list", "open": "open <number>", "exit": "exit"}
+USAGE = {
+    "list": "list",
+    "view": "view <number>",
+    "open": "open <number>",
+    "exit": "exit",
+}
 
 
 @dataclass(frozen=True)

@@ -25,7 +25,7 @@
   1. Developer types `view <number>`, or chooses a PR in the list (UC1) and types `view`
   2. App gets the PR from GitHub
   3. App shows the title, author, branch, review status, and each check with its result
-  4. Developer types `list` to go back to the list
+  4. Developer types `list`, or presses a key binding, to go back to the list
 - **Wrong input:**
   - Empty or not a number: app shows `Please enter a PR number`
   - PR not found: app shows `PR <number> not found`
