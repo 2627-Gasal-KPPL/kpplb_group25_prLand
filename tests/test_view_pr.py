@@ -12,7 +12,7 @@ from textual.widgets import DataTable, Input, Static
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from prland.checks import Check
-from prland.gh import GhError
+from prland.gh import GhError, user_message
 from prland.pull_requests import PullRequest
 from prland.ui.app import PRLandApp
 from prland.ui.pr_details import PRDetails
@@ -71,12 +71,22 @@ class TestViewPR(unittest.IsolatedAsyncioTestCase):
             review="No review needed",
             checks=[],
         )
+        self.pr_many_checks = PullRequest(
+            number=50,
+            title="Test many checks",
+            url="https://github.com/2627-Gasal-KPPL/kpplb_group25_prLand/pull/50",
+            author="musyaree",
+            head="feat/many-checks",
+            base="main",
+            review="Approved",
+            checks=[Check(f"Check {i}", "pass") for i in range(60)],
+        )
 
     def _fake_get_pr(self, number):
-        prs = {22: self.pr22, 23: self.pr23, 99: self.pr_no_checks}
+        prs = {22: self.pr22, 23: self.pr23, 50: self.pr_many_checks, 99: self.pr_no_checks}
         if number in prs:
             return prs[number]
-        raise GhError(f"PR {number} not found")
+        raise GhError(user_message(f"Could not resolve to a PullRequest with the number of {number}."))
 
     async def test_view_pr_cases(self):
         with (
@@ -111,8 +121,11 @@ class TestViewPR(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("PR #22: feat: Add Sprint 1 requirements for R1-R3", out22)
 
                 # T4a: scroll and Esc back to list
+                await submit(pilot, screen, "view 50")
+                self.assertGreater(details.max_scroll_y, 0)
                 await pilot.press("down")
                 await pilot.pause(0.05)
+                self.assertEqual(details.scroll_y, 1)
                 await pilot.press("escape")
                 await pilot.pause(0.05)
                 await wait_workers(screen)
@@ -150,7 +163,8 @@ class TestViewPR(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(str(answer.content), "PR 999999 not found")
 
                 # T10: offline error
-                with patch("prland.pull_requests.get_pr", side_effect=GhError("Cannot connect to GitHub")):
+                offline = GhError(user_message("error connecting to api.github.com"))
+                with patch("prland.pull_requests.get_pr", side_effect=offline):
                     await submit(pilot, screen, "view 23")
                 self.assertEqual(str(answer.content), "Cannot connect to GitHub")
 
