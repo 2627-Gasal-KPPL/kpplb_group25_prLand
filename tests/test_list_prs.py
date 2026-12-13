@@ -8,8 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tests.helpers import NOT_A_REPO, OFFLINE, REPO, AppTest, pr_row
 
-from prland.commands import USAGE
-
 
 class TestListPRs(AppTest):
     async def test_t11_list_shows_number_title_and_checks(self):
@@ -45,6 +43,9 @@ class TestListPRs(AppTest):
             self.assertEqual(self.answer(), "Cannot connect to GitHub")
 
     async def test_t16_unknown_command(self):
+        # Imported here: src/ is only on the path once tests.helpers has run.
+        from prland.commands import USAGE
+
         async with self.app():
             await self.type("foo")
             self.assertEqual(self.answer(), f"Unknown command. Commands: {', '.join(USAGE.values())}")
