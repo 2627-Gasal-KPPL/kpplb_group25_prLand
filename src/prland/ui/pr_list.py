@@ -33,7 +33,7 @@ class PRListScreen(Screen):
     async def on_mount(self):
         self.check_commands()
         self.prs = {}
-        self.pending_merge = None
+        self.pending = None  # (on_yes, cancelled) while a question waits for its answer
         table = self.query_one(DataTable)
         table.add_columns("#", "Title", "Checks")
         table.can_focus = False
@@ -57,21 +57,23 @@ class PRListScreen(Screen):
         table.move_cursor(row=table.cursor_row + rows)
 
     def action_go_back(self):
-        """Go back to the list when the PR details or the history are shown."""
-        self.pending_merge = None
+        """Cancel the question asked, and go back to the list from the PR details or the history."""
+        _, cancelled = self.pending or (None, "")
+        if cancelled:
+            self.answer(cancelled)
         if self.shown_widget() is not self.query_one(DataTable):
-            self.show_list()
+            self.show_list(cancelled)
 
     async def on_input_submitted(self, event: Input.Submitted):
-        """Run the typed command or handle merge confirmation."""
+        """Run the typed command, or answer the question asked."""
         event.input.value = ""
-        if self.pending_merge is not None:
-            pr = self.pending_merge
-            self.pending_merge = None
+        if self.pending:
+            on_yes, cancelled = self.pending
+            self.pending = None
             if event.value.strip().lower() == "yes":
-                self.confirm_merge(pr)
+                on_yes()
             else:
-                self.answer("Merge cancelled")
+                self.answer(cancelled)
             return
         if not event.value.strip():
             return
@@ -101,7 +103,14 @@ class PRListScreen(Screen):
         self.app.exit()
 
     def answer(self, text):
+        """Show a message. It replaces any question asked, so that question is dropped."""
         self.query_one("#answer").update(text)
+        self.pending = None
+
+    def ask(self, question, on_yes, cancelled):
+        """Ask a question ending in (yes/no) and remember what to do on yes."""
+        self.answer(f"{question} (yes/no)")
+        self.pending = (on_yes, cancelled)
 
     @work(exclusive=True, group="command")
     async def show_list(self, status_message=""):
@@ -212,8 +221,7 @@ class PRListScreen(Screen):
         if reason:
             self.answer(reason)
             return
-        self.pending_merge = pr
-        self.answer(f"Merge PR #{pr.number} ({pr.title})? Type yes to confirm, or anything else to cancel")
+        self.ask(f"Merge PR #{pr.number} ({pr.title})?", lambda: self.confirm_merge(pr), "Merge cancelled")
 
     @work(exclusive=True, group="command")
     async def confirm_merge(self, pr):

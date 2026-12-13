@@ -125,7 +125,7 @@ class TestMergeUI(unittest.IsolatedAsyncioTestCase):
                     await submit(pilot, screen, "merge 25")
                     self.assertEqual(
                         str(answer.content),
-                        "Merge PR #25 (Sprint1 view pr details)? Type yes to confirm, or anything else to cancel",
+                        "Merge PR #25 (Sprint1 view pr details)? (yes/no)",
                     )
                     await submit(pilot, screen, "yes")
                     self.assertEqual(str(answer.content), "Merged PR 25")
