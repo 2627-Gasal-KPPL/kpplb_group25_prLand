@@ -1,4 +1,4 @@
-"""The list of open PRs (UC1), the PR details (UC2), and the command line under them."""
+"""The list of open PRs (UC1), the PR details (UC2), the history (UC6), and the command line."""
 import asyncio
 from typing import ClassVar
 
@@ -7,9 +7,10 @@ from textual.binding import BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Header, Input, Static
 
-from prland import browser, merge, pull_requests
+from prland import browser, history, merge, pull_requests
 from prland.commands import USAGE, parse_command
 from prland.gh import GhError
+from prland.ui.history_view import HistoryView
 from prland.ui.pr_details import PRDetails
 
 
@@ -25,6 +26,7 @@ class PRListScreen(Screen):
         yield Header()
         yield DataTable(cursor_type="row")
         yield PRDetails(id="details")
+        yield HistoryView(id="history")
         yield Static(id="answer")
         yield Input(placeholder=f"Type a command: {', '.join(USAGE.values())}")
 
@@ -46,7 +48,7 @@ class PRListScreen(Screen):
             raise RuntimeError(f"No command_ method for: {', '.join(missing)}")
 
     def action_move_cursor(self, rows):
-        """Choose a PR in the list, or scroll the PR details when they are shown."""
+        """Choose a PR in the list, or scroll the PR details or the history when shown."""
         shown = self.shown_widget()
         table = self.query_one(DataTable)
         if shown is not table:
@@ -55,7 +57,7 @@ class PRListScreen(Screen):
         table.move_cursor(row=table.cursor_row + rows)
 
     def action_go_back(self):
-        """Go back to the list when the PR details are shown."""
+        """Go back to the list when the PR details or the history are shown."""
         self.pending_merge = None
         if self.shown_widget() is not self.query_one(DataTable):
             self.show_list()
@@ -92,6 +94,9 @@ class PRListScreen(Screen):
     async def command_merge(self, command):
         self.merge_pr(command.number)
 
+    async def command_history(self, _):
+        self.show_history()
+
     async def command_exit(self, _):
         self.app.exit()
 
@@ -127,23 +132,25 @@ class PRListScreen(Screen):
         table.display = bool(prs)
 
     def show(self, widget):
-        """Show either the list or the PR details, and hide the other."""
-        for view in (self.query_one(DataTable), self.query_one(PRDetails)):
+        """Show one of the list, the PR details or the history, and hide the others."""
+        for view in (self.query_one(DataTable), self.query_one(PRDetails), self.query_one(HistoryView)):
             view.display = view is widget
 
     def shown_widget(self):
-        """The list or the PR details, whichever is shown now."""
-        details = self.query_one(PRDetails)
-        return details if details.display else self.query_one(DataTable)
+        """The list, the PR details or the history, whichever is shown now."""
+        for view in (self.query_one(PRDetails), self.query_one(HistoryView)):
+            if view.display:
+                return view
+        return self.query_one(DataTable)
 
     def chosen_number(self):
         """The PR shown in the details, or the PR chosen in the list."""
         details = self.query_one(PRDetails)
         if details.display:
             return details.pr.number
-        if not self.prs:
-            return None
         table = self.query_one(DataTable)
+        if not self.prs or not table.display:
+            return None
         return int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
 
     @work(exclusive=True, group="command")
@@ -221,3 +228,24 @@ class PRListScreen(Screen):
         finally:
             shown.loading = False
         self.show_list(message)
+
+    @work(exclusive=True, group="command")
+    async def show_history(self):
+        """R6: show the merges and clean-ups of this repository in place of the list."""
+        shown = self.shown_widget()
+        shown.loading = True
+        try:
+            repo = await asyncio.to_thread(pull_requests.repo_name)
+            rows = await asyncio.to_thread(history.read_actions, repo)
+        except (GhError, history.HistoryError) as error:
+            self.answer(str(error))
+            return
+        finally:
+            shown.loading = False
+        if not rows:
+            self.answer("No merges or clean-ups yet")
+            return
+        view = self.query_one(HistoryView)
+        view.show_rows(rows)
+        self.show(view)
+        self.answer("")
