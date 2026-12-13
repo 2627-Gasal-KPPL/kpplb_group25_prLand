@@ -47,6 +47,33 @@ Tested by Faeyzar on `main` (`8eb40f2`) with Textual headless runs (`tests/test_
 | T28 | R3 | Open after going back | Type `view 25`, press `Esc`, type `open` | Browser opens the PR chosen in the list (#28), not #25 | Opened PR 28's URL | Pass |
 | T29 | R3 | Browser takes too long | Type `open 24` when the browser does not answer in time | `Cannot open the browser. Link: <url>` | Showed `Cannot open the browser. Link: https://github.com/2627-Gasal-KPPL/kpplb_group25_prLand/pull/24` | Pass |
 
+
+## Sprint 2 — Clean Up After a Merged PR (R5 / UC5)
+Tested by Wistara on `main` (`b9e0f5a`) with Textual headless runs and temporary git repositories (`tests/test_cleanup_pr.py`), with `gh` (`pull_requests.get_pr`, `list_open`, `repo_name`, `merge.run_gh_text`) mocked and `HISTORY_PATH` pointed to a temporary file.
+
+| ID | Requirement | Case | Input / Steps | Expected | Actual | Status |
+|---|---|---|---|---|---|---|
+| T30 | R5 | Clean up branch and worktree (`cleanup 25`) | Merged PR #25 has local branch `feat` and worktree `../wt-feat`; type `cleanup 25`, then `yes` | Asks `Delete branch feat and worktree ../wt-feat? (yes/no)`; deletes both, records `"cleanup"` in history, shows `Deleted branch feat and worktree ../wt-feat` | Deleted `../wt-feat` and `feat`, recorded `"cleanup"` in `history.json`, showed `Deleted branch feat and worktree ../wt-feat` | Pass |
+| T31 | R5 | Cancel clean up (`no` and `Esc`) | Type `cleanup 25`, then `no`; repeat and press `Esc` | Shows `Clean up cancelled` and deletes nothing | Both `no` and `Esc` showed `Clean up cancelled`; worktree and branch kept | Pass |
+| T32 | R5 | Clean up branch only and from subfolder | Run from `sub/` inside repo with worktree; then remove worktree and run `cleanup 25` → `yes` | Subfolder still shows `../wt-feat`; without worktree, prompt omits worktree and shows `Deleted branch feat` | Subfolder showed `Delete branch feat and worktree ../wt-feat? (yes/no)`; without worktree showed `Delete branch feat? (yes/no)` and `Deleted branch feat` | Pass |
+| T33 | R5 | Post-merge clean up offer | Type `merge 25` → `yes` when PR #25 has local branch `feat`, then `yes` | Shows `Merged PR 25` + `Delete branch feat? (yes/no)`, then deletes `feat` and records both `"merge"` and `"cleanup"` | Showed merge + clean-up prompt, deleted `feat`, and recorded `["merge", "cleanup"]` | Pass |
+| T34 | R5 | Post-merge with no local branch, and offline after merge | Merge PR with no local branch; then merge PR when `gh` is offline afterwards | No local branch shows only `Merged PR 25` (extra `yes` does not answer clean up); offline shows `Merged PR 25` + `Cannot connect to GitHub` once | Showed `Merged PR 25` alone; extra `yes` gave `Unknown command...`; offline showed `Merged PR 25\nCannot connect to GitHub` | Pass |
+| T35 | R5 | Missing or invalid PR number | Type `cleanup`, `cleanup abc`, `cleanup 0` | `Please enter a PR number` | All three showed `Please enter a PR number` | Pass |
+| T36 | R5 | PR not found or offline | Type `cleanup 999999`; type `cleanup 25` when `gh` is offline | `PR 999999 not found`; `Cannot connect to GitHub` | Showed `PR 999999 not found` and `Cannot connect to GitHub` | Pass |
+| T37 | R5 | PR not merged, or no local branch (including prefix collision) | Type `cleanup 25` for `OPEN` PR; type `cleanup 25` for branch `other` when `other/x` exists | `PR 25 is not merged. Nothing deleted`; `Nothing to clean up for PR 25` | Showed `PR 25 is not merged. Nothing deleted` and `Nothing to clean up for PR 25` | Pass |
+| T38 | R5 | Unsaved changes, unpushed commits, checked-out branch, or locked worktree | Test dirty worktree, `tip != headRefOid`, checked-out `feat`, and locked worktree | Refuses with exact `... Nothing deleted` message and deletes nothing | Showed `Worktree ../wt-feat has unsaved changes. Nothing deleted`, `Branch feat has commits that are not in PR 25. Nothing deleted`, `Branch feat is checked out. Switch to another branch first. Nothing deleted`, and `Worktree ../wt-feat is locked. Nothing deleted` | Pass |
+| T39 | R5 | Changed after question asked, prunable worktree, and damaged history | Add unsaved file before typing `yes`; then delete `../wt-feat` by hand and write `{broken` to `history.json` before `cleanup 25` → `yes` | Late change aborts with `... Nothing deleted`; prunable worktree still deletes `feat` and reports damaged history | Late change kept worktree; after deleting `../wt-feat`, `cleanup 25` → `yes` deleted `feat` and showed `Deleted branch feat (could not save history: Cannot read the history file)` | Pass |
+
+## Sprint 2 — View Action History (R6 / UC6)
+Tested by Wistara on `main` (`b9e0f5a`) with Textual headless runs (`tests/test_history.py`), with `gh` (`list_open`, `repo_name`) mocked and `HISTORY_PATH` pointed to a temporary file.
+
+| ID | Requirement | Case | Input / Steps | Expected | Actual | Status |
+|---|---|---|---|---|---|---|
+| T40 | R6 | Show repo history newest first, `view` without number, and `Esc` back | Save `merge` and `cleanup` for current repo plus an entry for `other/repo`; type `history`, then `view`, then `Esc` | Shows `Cleaned up` before `Merged` in local time, hides `other/repo`; `view` shows `Please enter a PR number`; `Esc` returns to list | Rendered `Cleaned up` above `Merged` for `#25` in local time without `other/repo`; `view` showed `Please enter a PR number`; `Esc` hid `HistoryView` | Pass |
+| T41 | R6 | Empty history | Missing `history.json`, or file with only `other/repo` entries; type `history` | `No merges or clean-ups yet` | Both cases showed `No merges or clean-ups yet` | Pass |
+| T42 | R6 | Damaged history file | Write `{broken`, `{}`, missing-field entry, and invalid-timestamp entry; type `history`, then `list` | Shows `Cannot read the history file` and app keeps running | All four showed `Cannot read the history file`; `list` still worked afterwards | Pass |
+| T43 | R6 | Offline | Type `history` when `repo_name()` raises `GhError("Cannot connect to GitHub")` | `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
+
 ## Sprint 2 — Merge a PR (R4 / UC4)
 Tested by Faeyzar on `sprint2-test-merge` (fix `c5820f2`) with Textual headless runs (`tests/test_merge_pr.py`), with `gh` and `git` mocked and the history file in a temporary folder.
 
