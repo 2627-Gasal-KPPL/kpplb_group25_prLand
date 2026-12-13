@@ -16,4 +16,33 @@ Tested by Wistara on the `sprint1-view-pr-details` / `main` build using Textual 
 | T9 | R2 | PR not found | Type `view 999999` | App shows `PR 999999 not found` | Showed `PR 999999 not found` | Pass |
 | T10 | R2 | Offline / cannot reach GitHub | Type `view 23` when `gh` cannot connect (mocked `GhError`) | App shows `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
 
-<!-- Faeyzar: add Sprint 1 tests for R1 and R3 (Issue #10) here -->
+## Sprint 1 — List PRs (R1 / UC1)
+Tested by Faeyzar on `main` (`8eb40f2`) with Textual headless runs (`tests/test_list_prs.py`), with `gh` mocked.
+
+| ID | Requirement | Case | Input / Steps | Expected | Actual | Status |
+|---|---|---|---|---|---|---|
+| T11 | R1 | List with number, title and checks | Start the app. Open PRs have checks that passed, failed, are still running, are stale, or none | Each row shows `#<number>`, the title, and `pass`, `fail`, `pending` or `none`; a stale check counts as `fail` | `#28` stale: `fail`, `#27` none: `none`, `#26` running: `pending`, `#24` passed: `pass`, `#23` failed and running: `fail` | Pass |
+| T12 | R1 | `list` gets the PRs again | A new PR is opened, then type `list` | The new PR is at the top | Showed `#29  New PR  none` at the top | Pass |
+| T13 | R1 | No open PRs | Start the app with no open PRs | `No open pull requests in 2627-Gasal-KPPL/kpplb_group25_prLand` | Showed that message, list hidden | Pass |
+| T14 | R1 | Not in a Git repository | Start the app when `gh` says `not a git repository` | `This folder is not a Git repository` | Showed `This folder is not a Git repository` | Pass |
+| T15 | R1 | Offline | Start the app when `gh` says `error connecting to api.github.com` | `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
+| T16 | R1 | Unknown command | Type `foo` | `Unknown command. Commands: <list of commands>` | Showed `Unknown command. Commands: list, view <number>, open <number>, exit` | Pass |
+| T25 | R1 | `gh` takes too long | Start the app when `gh` does not answer in time | `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
+| T26 | R1 | Offline after an empty list | No open PRs, then `gh` cannot connect when asked for the repository name | `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
+
+## Sprint 1 — Open a PR in the browser (R3 / UC3)
+Tested by Faeyzar on `main` (`8eb40f2`) with Textual headless runs (`tests/test_open_pr.py`), with `gh` and the browser mocked.
+
+| ID | Requirement | Case | Input / Steps | Expected | Actual | Status |
+|---|---|---|---|---|---|---|
+| T17 | R3 | Open by number | Type `open 24` | Browser opens PR 24 with the URL from the list, without asking `gh`; app shows `Opened PR 24 in the browser` | Opened PR 24's URL without asking `gh`, showed `Opened PR 24 in the browser` | Pass |
+| T18 | R3 | Open the chosen PR | Press `↓` to choose #27, type `open` | Browser opens PR 27 | Opened PR 27's URL, showed `Opened PR 27 in the browser` | Pass |
+| T19 | R3 | Open from the PR details | Type `view 25`, then `open` | Browser opens PR 25 | Opened PR 25's URL, showed `Opened PR 25 in the browser` | Pass |
+| T20 | R3 | Not a number | Type `open abc`, `open 0`, `open 1 2`, `open ²` | `Please enter a PR number`, browser not opened | All four showed `Please enter a PR number`, browser not opened | Pass |
+| T21 | R3 | `open` with an empty list | No open PRs, type `open` | `Please enter a PR number` | Showed `Please enter a PR number` | Pass |
+| T22 | R3 | PR not found | Type `open 999999` | `PR 999999 not found`, browser not opened | Showed `PR 999999 not found` | Pass |
+| T23 | R3 | Offline | Type `open 30` (not in the list) when `gh` cannot connect | `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
+| T24 | R3 | Browser cannot open | Type `open 24` when the browser fails | `Cannot open the browser. Link: <url>` | Showed `Cannot open the browser. Link: https://github.com/2627-Gasal-KPPL/kpplb_group25_prLand/pull/24` | Pass |
+| T27 | R3 | Number with `#` | Type `open #24` | Browser opens PR 24 | Opened PR 24's URL | Pass |
+| T28 | R3 | Open after going back | Type `view 25`, press `Esc`, type `open` | Browser opens the PR chosen in the list (#28), not #25 | Opened PR 28's URL | Pass |
+| T29 | R3 | Browser takes too long | Type `open 24` when the browser does not answer in time | `Cannot open the browser. Link: <url>` | Showed `Cannot open the browser. Link: https://github.com/2627-Gasal-KPPL/kpplb_group25_prLand/pull/24` | Pass |
