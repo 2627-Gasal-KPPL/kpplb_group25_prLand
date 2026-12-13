@@ -3,6 +3,9 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from prland import pull_requests
+from prland.gh import GhError
+
 HISTORY_PATH = Path.home() / ".prland" / "history.json"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 ACTION_NAMES = {"merge": "Merged", "cleanup": "Cleaned up"}
@@ -32,6 +35,20 @@ def record_action(action, pr, repo, path=None):
     })
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+
+
+def save_action(action, pr, repo=None, path=None):
+    """Record an action and return what to add to its message, which is empty unless it failed."""
+    if repo is None:
+        try:
+            repo = pull_requests.repo_name()
+        except GhError:
+            repo = ""
+    try:
+        record_action(action, pr, repo, path=path)
+    except OSError as error:
+        return f" (could not save history: {error.strerror})"
+    return ""
 
 
 def read_actions(repo, path=None):
