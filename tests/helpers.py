@@ -1,7 +1,9 @@
-"""Fake gh and browser, and a base class for the headless tests."""
+"""Fake gh, git and browser, and a base class for the headless tests."""
+import copy
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,6 +21,8 @@ REPO = "2627-Gasal-KPPL/kpplb_group25_prLand"
 NOT_FOUND = "GraphQL: Could not resolve to a PullRequest with the number of {}. (repository.pullRequest)"
 OFFLINE = "error connecting to api.github.com"
 NOT_A_REPO = "failed to run git: fatal: not a git repository (or any of the parent directories): .git"
+HEAD_MODIFIED = "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"
+NOT_MERGEABLE = "GraphQL: Pull Request is not mergeable (mergePullRequest)"
 
 
 def url_of(number):
@@ -29,7 +33,7 @@ def check_run(conclusion, status="COMPLETED"):
     return {"__typename": "CheckRun", "name": "build", "status": status, "conclusion": conclusion}
 
 
-def pr_row(number, title, checks=()):
+def pr_row(number, title, checks=(), state="OPEN", draft=False):
     return {
         "number": number,
         "title": title,
@@ -37,6 +41,9 @@ def pr_row(number, title, checks=()):
         "author": {"login": "musyaree"},
         "headRefName": f"branch-{number}",
         "baseRefName": "main",
+        "headRefOid": f"sha{number}",
+        "state": state,
+        "isDraft": draft,
         "reviewDecision": "",
         "statusCheckRollup": list(checks),
     }
@@ -56,14 +63,16 @@ OPEN_PRS = [
         check_run("FAILURE"),
     ]),
 ]
-MERGED_PRS = [pr_row(25, "A merged PR")]
+MERGED_PRS = [pr_row(25, "A merged PR", state="MERGED")]
+CLOSED_PRS = [pr_row(22, "A closed PR", state="CLOSED")]
 
 
 class FakeGh:
     """Stands in for the gh process that run_gh() starts, and answers like gh would."""
 
     def __init__(self, open_prs=OPEN_PRS, error=None, errors=None, timeout=False):
-        self.open_prs = list(open_prs)
+        self.open_prs = copy.deepcopy(list(open_prs))  # copies, so a test cannot change OPEN_PRS
+        self.other_prs = copy.deepcopy(MERGED_PRS + CLOSED_PRS)
         self.error = error  # stderr for every call
         self.errors = errors or {}  # stderr for one command, e.g. {("repo", "view"): OFFLINE}
         self.timeout = timeout
@@ -74,17 +83,31 @@ class FakeGh:
         self.calls.append(args)
         if self.timeout:
             raise subprocess.TimeoutExpired(cmd, 30)
-        error = self.error or self.errors.get(args[:2]) or self.not_found(args)
+        error = self.error or self.errors.get(args[:2]) or self.not_found(args) or self.refused(args)
         if error:
             return subprocess.CompletedProcess(cmd, 1, "", error)
-        return subprocess.CompletedProcess(cmd, 0, json.dumps(self.answer(args)), "")
+        answer = self.answer(args)
+        return subprocess.CompletedProcess(cmd, 0, "" if answer is None else json.dumps(answer), "")
 
     def find(self, number):
-        return next((row for row in self.open_prs + MERGED_PRS if row["number"] == number), None)
+        return next((row for row in self.open_prs + self.other_prs if row["number"] == number), None)
 
     def not_found(self, args):
         if args[:2] == ("pr", "view") and self.find(int(args[2])) is None:
             return NOT_FOUND.format(args[2])
+        return None
+
+    def refused(self, args):
+        """Refuse a merge like GitHub: the PR must be open and still have the commit that was sent."""
+        if args[:2] != ("pr", "merge"):
+            return None
+        row = self.find(int(args[2]))
+        if row is None:
+            return NOT_FOUND.format(args[2])
+        if row["state"] != "OPEN":
+            return NOT_MERGEABLE
+        if args[args.index("--match-head-commit") + 1] != row["headRefOid"]:
+            return HEAD_MODIFIED
         return None
 
     def answer(self, args):
@@ -95,7 +118,39 @@ class FakeGh:
         if args[:2] == ("pr", "view"):
             row = self.find(int(args[2]))
             return {"url": row["url"]} if args[-1] == "url" else row
+        if args[:2] == ("pr", "merge"):
+            self.merge(int(args[2]))
+            return None  # gh pr merge prints nothing when it is not run in a terminal
         raise AssertionError(f"Unexpected gh call: {args}")
+
+    def merge(self, number):
+        """Merge an open PR: it leaves the list and is MERGED from now on."""
+        row = self.find(number)
+        self.open_prs.remove(row)
+        self.other_prs.append(row | {"state": "MERGED"})
+
+
+class FakeGit:
+    """Stands in for git, for a repository with no local branch of any PR unless one is added."""
+
+    def __init__(self):
+        self.branches = {}  # name -> last commit
+        self.calls = []
+
+    def __call__(self, cmd, **_):
+        args = tuple(cmd[1:])
+        self.calls.append(args)
+        return subprocess.CompletedProcess(cmd, 0, self.answer(args), "")
+
+    def answer(self, args):
+        if args[0] == "for-each-ref":
+            name = args[-1].removeprefix("refs/heads/")
+            return f"refs/heads/{name} {self.branches[name]}\n" if name in self.branches else ""
+        if args[:2] == ("rev-parse", "--show-toplevel"):
+            return "/repo\n"
+        if args[:2] == ("worktree", "list"):
+            return "worktree /repo\0HEAD sha0\0branch refs/heads/main\0\0"
+        raise AssertionError(f"Unexpected git call: {args}")
 
 
 class FakeBrowser:
@@ -121,10 +176,16 @@ class AppTest(unittest.IsolatedAsyncioTestCase):
     @asynccontextmanager
     async def app(self, **gh_options):
         self.gh = FakeGh(**gh_options)
+        self.git = FakeGit()
         self.browser = FakeBrowser()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.history_file = Path(folder.name) / "history.json"  # never the real ~/.prland
         with (
             patch("prland.gh.subprocess", fake_subprocess(self.gh)),
+            patch("prland.git.subprocess", fake_subprocess(self.git)),
             patch("prland.browser.subprocess", fake_subprocess(self.browser)),
+            patch("prland.history.HISTORY_PATH", self.history_file),
         ):
             app = PRLandApp()
             async with app.run_test() as pilot:

@@ -6,10 +6,15 @@ import subprocess
 TIMEOUT_SECONDS = 30
 OFFLINE_ERRORS = ("dial tcp", "error connecting", "no such host")
 PR_NOT_FOUND = re.compile(r"Could not resolve to a PullRequest with the number of (\d+)")
+PR_CHANGED = "PR changed since it was checked. Run merge again"
 
 
 class GhError(Exception):
     """gh failed. The message can be shown to the user as it is."""
+
+
+class PRChanged(GhError):
+    """GitHub refused a merge because the PR got new commits. gh does not say which PR."""
 
 
 def run_gh_text(*args):
@@ -24,7 +29,8 @@ def run_gh_text(*args):
     except OSError as error:
         raise GhError(f"Cannot run gh: {error.strerror}") from None
     if result.returncode != 0:
-        raise GhError(user_message(result.stderr))
+        message = user_message(result.stderr)
+        raise (PRChanged if message == PR_CHANGED else GhError)(message)
     return result.stdout
 
 
@@ -47,6 +53,6 @@ def user_message(stderr):
         return "Cannot connect to GitHub"
     lowered = stderr.lower()
     if "head branch was modified" in lowered or "match-head-commit" in lowered or "does not match" in lowered:
-        return "PR changed since it was checked. Run merge again"
+        return PR_CHANGED
     lines = stderr.strip().splitlines()
     return lines[0] if lines else "gh failed"

@@ -1,5 +1,4 @@
 """Unit and headless UI tests for merging a PR (UC4 / R4)."""
-import asyncio
 import json
 import sys
 import tempfile
@@ -7,16 +6,26 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from textual.widgets import Input, Static
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+# The repo root and src/, so tests.helpers and prland can be imported.
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
 from prland import history, merge
 from prland.checks import Check
-from prland.cleanup import NothingToCleanUp
 from prland.gh import user_message
 from prland.pull_requests import PullRequest
-from prland.ui.app import PRLandApp
+from tests.helpers import (
+    HEAD_MODIFIED,
+    OFFLINE,
+    OPEN_PRS,
+    REPO,
+    AppTest,
+    check_run,
+    pr_row,
+)
+
+MERGE_24 = ("pr", "merge", "24", "--merge", "--match-head-commit", "sha24")
+QUESTION_24 = "Merge PR #24 (Passing checks)? (yes/no)"
 
 
 def make_pr(
@@ -46,21 +55,6 @@ def make_pr(
         state=state,
         is_draft=is_draft,
     )
-
-
-async def wait_workers(screen):
-    for _ in range(50):
-        if not any(worker.is_running for worker in screen.workers):
-            return
-        await asyncio.sleep(0.02)
-
-
-async def submit(pilot, screen, text):
-    command_input = screen.query_one(Input)
-    command_input.value = text
-    await pilot.press("enter")
-    await pilot.pause(0.05)
-    await wait_workers(screen)
 
 
 class TestMergeUnit(unittest.TestCase):
@@ -97,88 +91,164 @@ class TestMergeUnit(unittest.TestCase):
                 self.assertEqual(result, "Merged PR 25 (could not save history: Cannot read the history file)")
 
 
-class TestMergeUI(unittest.IsolatedAsyncioTestCase):
-    async def test_merge_flows(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            hist_file = Path(tmp) / "history.json"
-            pr_pass = make_pr(25, "Sprint1 view pr details", "pass", "OPEN", False, "sha111")
-            gh_calls = []
+class TestMergePR(AppTest):
+    def saved(self):
+        return json.loads(self.history_file.read_text(encoding="utf-8"))
 
-            def fake_run_gh_text(*args):
-                gh_calls.append(args)
-                return ""
+    async def test_t44_merge_by_number(self):
+        async with self.app():
+            await self.type("merge 24")
+            self.assertEqual(self.answer(), QUESTION_24)
+            await self.type("yes")
+            self.assertEqual(self.answer(), "Merged PR 24")
+            self.assertEqual(self.gh_calls("pr", "merge"), [MERGE_24])
+            self.assertNotIn("#24", [row[0] for row in self.rows()])  # the list was refreshed
+            [entry] = self.saved()
+            self.assertEqual(
+                (entry["action"], entry["repo"], entry["pr_number"], entry["branch"]),
+                ("merge", REPO, 24, "branch-24"),
+            )
 
-            with (
-                patch("prland.history.HISTORY_PATH", hist_file),
-                patch("prland.pull_requests.list_open", return_value=[pr_pass]),
-                patch("prland.pull_requests.repo_name", return_value="2627-Gasal-KPPL/kpplb_group25_prLand"),
-                patch("prland.pull_requests.get_pr", return_value=pr_pass),
-                patch("prland.merge.run_gh_text", side_effect=fake_run_gh_text),
-                patch("prland.cleanup.plan_cleanup", side_effect=NothingToCleanUp("Nothing to clean up for PR 25")),
+    async def test_t45_merge_chosen_pr(self):
+        async with self.app():
+            await self.pilot.press("down", "down", "down")  # from #28 to #24
+            await self.type("merge")
+            self.assertEqual(self.answer(), QUESTION_24)
+
+    async def test_t46_merge_from_details(self):
+        async with self.app():
+            await self.type("view 24")
+            await self.type("merge")
+            self.assertEqual(self.answer(), QUESTION_24)
+            await self.type("yes")
+            self.assertEqual(self.answer(), "Merged PR 24")
+            self.assertTrue(self.table.display)  # back on the list
+
+    async def test_t47_cancel(self):
+        async with self.app():
+            for reply in ("no", "y", ""):
+                with self.subTest(reply=reply):
+                    await self.type("merge 24")
+                    self.assertEqual(self.answer(), QUESTION_24)
+                    await self.type(reply)
+                    self.assertEqual(self.answer(), "Merge cancelled")
+            await self.type("merge 24")
+            self.assertEqual(self.answer(), QUESTION_24)
+            await self.pilot.press("escape")
+            await self.settle()
+            self.assertEqual(self.answer(), "Merge cancelled")
+            self.assertEqual(self.gh_calls("pr", "merge"), [])
+            self.assertFalse(self.history_file.exists())
+
+    async def test_t48_not_a_number(self):
+        async with self.app():
+            for command in ("merge abc", "merge 0", "merge 1 2", "merge ²"):
+                with self.subTest(command=command):
+                    self.screen.answer("")
+                    await self.type(command)
+                    self.assertEqual(self.answer(), "Please enter a PR number")
+        async with self.app(open_prs=[]):
+            await self.type("merge")
+            self.assertEqual(self.answer(), "Please enter a PR number")
+
+    async def test_t49_pr_not_found(self):
+        async with self.app():
+            await self.type("merge 999999")
+            self.assertEqual(self.answer(), "PR 999999 not found")
+
+    async def test_t50_already_merged_or_closed(self):
+        async with self.app():
+            await self.type("merge 25")
+            self.assertEqual(self.answer(), "PR 25 is already merged")
+            await self.type("merge 22")
+            self.assertEqual(self.answer(), "PR 22 is closed")
+
+    async def test_t51_draft(self):
+        async with self.app(open_prs=[*OPEN_PRS, pr_row(21, "A draft", draft=True)]):
+            await self.type("merge 21")
+            self.assertEqual(self.answer(), "Cannot merge PR 21: PR is a draft")
+
+    async def test_t52_checks_not_passed(self):
+        async with self.app():
+            for number, reason in (
+                (23, "checks failed"),
+                (28, "checks failed"),  # a stale check counts as failed
+                (26, "checks are still running"),
+                (27, "no checks have passed"),
             ):
-                app = PRLandApp()
-                async with app.run_test() as pilot:
-                    await pilot.pause(0.1)
-                    screen = app.screen
-                    await wait_workers(screen)
-                    answer = screen.query_one("#answer", Static)
+                with self.subTest(number=number):
+                    await self.type(f"merge {number}")
+                    self.assertEqual(self.answer(), f"Cannot merge PR {number}: {reason}")
+            self.assertEqual(self.gh_calls("pr", "merge"), [])
 
-                    # Happy path: merge 25 -> prompt -> yes -> Merged PR 25 + history written
-                    await submit(pilot, screen, "merge 25")
-                    self.assertEqual(
-                        str(answer.content),
-                        "Merge PR #25 (Sprint1 view pr details)? (yes/no)",
-                    )
-                    await submit(pilot, screen, "yes")
-                    self.assertEqual(str(answer.content), "Merged PR 25")
-                    self.assertEqual(
-                        gh_calls,
-                        [("pr", "merge", "25", "--merge", "--match-head-commit", "sha111")],
-                    )
-                    entries = json.loads(hist_file.read_text(encoding="utf-8"))
-                    self.assertEqual(len(entries), 1)
-                    self.assertEqual(entries[0]["action"], "merge")
-                    self.assertEqual(entries[0]["pr_number"], 25)
-                    self.assertEqual(entries[0]["branch"], "sprint1-view-pr-details")
-                    self.assertEqual(entries[0]["repo"], "2627-Gasal-KPPL/kpplb_group25_prLand")
+    async def test_t53_pr_changed_before_yes(self):
+        async with self.app():
+            await self.type("merge 24")
+            self.gh.find(24)["headRefOid"] = "sha24-new"  # someone pushed while the question was shown
+            await self.type("yes")
+            self.assertEqual(self.answer(), "PR 24 changed since it was checked. Run merge again")
+            self.assertEqual(self.gh_calls("pr", "merge"), [])
 
-                    # Cancel path: merge 25 -> no -> Merge cancelled
-                    gh_calls.clear()
-                    await submit(pilot, screen, "merge 25")
-                    await submit(pilot, screen, "no")
-                    self.assertEqual(str(answer.content), "Merge cancelled")
-                    self.assertEqual(gh_calls, [])
-                    self.assertEqual(len(json.loads(hist_file.read_text(encoding="utf-8"))), 1)
+    async def test_t54_github_refuses_changed_pr(self):
+        # The commit is pushed after the app checked the PR again, but before GitHub merges it.
+        async with self.app(errors={("pr", "merge"): HEAD_MODIFIED}):
+            await self.type("merge 24")
+            await self.type("yes")
+            self.assertEqual(self.answer(), "PR 24 changed since it was checked. Run merge again")
+            self.assertFalse(self.history_file.exists())
 
-                    # Changed-since-checked path
-                    pr_changed = make_pr(25, "Sprint1 view pr details", "pass", "OPEN", False, "sha222")
-                    with patch("prland.pull_requests.get_pr", side_effect=[pr_pass, pr_changed]):
-                        await submit(pilot, screen, "merge 25")
-                        await submit(pilot, screen, "yes")
-                    self.assertEqual(str(answer.content), "PR 25 changed since it was checked. Run merge again")
-                    self.assertEqual(gh_calls, [])
+    async def test_t55_offline(self):
+        async with self.app(errors={("pr", "merge"): OFFLINE}):
+            await self.type("merge 24")
+            await self.type("yes")
+            self.assertEqual(self.answer(), "Cannot connect to GitHub")
+            self.assertEqual(self.gh_calls("pr", "merge"), [MERGE_24])  # the merge itself failed
+            self.assertFalse(self.history_file.exists())
 
-                    # Refusal paths in UI
-                    for bad_pr, expected in [
-                        (make_pr(status="fail"), "Cannot merge PR 25: checks failed"),
-                        (make_pr(status="pending"), "Cannot merge PR 25: checks are still running"),
-                        (make_pr(status="none"), "Cannot merge PR 25: no checks have passed"),
-                        (make_pr(is_draft=True), "Cannot merge PR 25: PR is a draft"),
-                        (make_pr(state="MERGED"), "PR 25 is already merged"),
-                        (make_pr(state="CLOSED"), "PR 25 is closed"),
-                    ]:
-                        with patch("prland.pull_requests.get_pr", return_value=bad_pr):
-                            await submit(pilot, screen, "merge 25")
-                        self.assertEqual(str(answer.content), expected)
+    async def test_t56_history_cannot_be_saved(self):
+        async with self.app():
+            self.history_file.write_text("{broken", encoding="utf-8")
+            await self.type("merge 24")
+            await self.type("yes")
+            self.assertEqual(self.answer(), "Merged PR 24 (could not save history: Cannot read the history file)")
+            self.assertEqual(self.history_file.read_text(encoding="utf-8"), "{broken")
 
-                    # Invalid inputs
-                    for bad in ("merge abc", "merge ²", "merge 0"):
-                        await submit(pilot, screen, bad)
-                        self.assertEqual(str(answer.content), "Please enter a PR number")
-                    with patch("prland.pull_requests.list_open", return_value=[]):
-                        await submit(pilot, screen, "list")
-                    await submit(pilot, screen, "merge")
-                    self.assertEqual(str(answer.content), "Please enter a PR number")
+    async def test_t57_offer_clean_up_after_merge(self):
+        async with self.app():
+            self.git.branches["branch-24"] = "sha24"
+            await self.type("merge 24")
+            await self.type("yes")
+            self.assertEqual(self.answer(), "Merged PR 24\nDelete branch branch-24? (yes/no)")
+            await self.type("no")
+            self.assertEqual(self.answer(), "Clean up cancelled")
+            self.assertEqual([call for call in self.git.calls if call[0] == "branch"], [])
+
+    async def test_t58_pr_merged_or_failed_before_yes(self):
+        for change, reason in (
+            ({"state": "MERGED"}, "PR 24 is already merged"),  # someone else merged it
+            ({"statusCheckRollup": [check_run("FAILURE")]}, "Cannot merge PR 24: checks failed"),
+        ):
+            with self.subTest(reason=reason):
+                async with self.app():
+                    await self.type("merge 24")
+                    self.gh.find(24).update(change)
+                    await self.type("yes")
+                    self.assertEqual(self.answer(), reason)
+                    self.assertEqual(self.gh_calls("pr", "merge"), [])
+
+    async def test_t59_merge_the_last_open_pr(self):
+        async with self.app(open_prs=[pr for pr in OPEN_PRS if pr["number"] == 24]):
+            await self.type("merge 24")
+            await self.type("yes")
+            self.assertEqual(self.answer(), f"Merged PR 24\nNo open pull requests in {REPO}")
+
+    async def test_t60_clean_up_not_possible_after_merge(self):
+        async with self.app():
+            self.git.branches["branch-24"] = "sha-local"  # a commit that was never pushed
+            await self.type("merge 24")
+            await self.type("yes")
+            self.assertEqual(self.answer(),
+                             "Merged PR 24\nBranch branch-24 has commits that are not in PR 24. Nothing deleted")
 
 
 if __name__ == "__main__":
