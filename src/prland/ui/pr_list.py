@@ -4,6 +4,7 @@ from typing import ClassVar
 
 from textual import work
 from textual.binding import BindingType
+from textual.containers import Vertical
 from textual.screen import Screen
 from textual.widgets import DataTable, Header, Input, Static
 
@@ -15,7 +16,11 @@ from prland.ui.pr_details import PRDetails
 
 
 class PRListScreen(Screen):
-    DEFAULT_CSS = "PRListScreen DataTable { height: 1fr; } PRListScreen #answer { padding: 0 1; }"
+    # #views fills the middle even when the list is hidden, so the command line stays at the bottom.
+    DEFAULT_CSS = (
+        "PRListScreen #views { height: 1fr; } PRListScreen DataTable { height: 1fr; } "
+        "PRListScreen #answer { padding: 0 1; }"
+    )
     BINDINGS: ClassVar[list[BindingType]] = [
         ("up", "move_cursor(-1)", "Choose the PR above"),
         ("down", "move_cursor(1)", "Choose the PR below"),
@@ -24,9 +29,10 @@ class PRListScreen(Screen):
 
     def compose(self):
         yield Header()
-        yield DataTable(cursor_type="row")
-        yield PRDetails(id="details")
-        yield HistoryView(id="history")
+        with Vertical(id="views"):
+            yield DataTable(cursor_type="row")
+            yield PRDetails(id="details")
+            yield HistoryView(id="history")
         yield Static(id="answer", markup=False)  # PR titles and paths may contain [ ]
         yield Input(placeholder=f"Type a command: {', '.join(USAGE.values())}")
 

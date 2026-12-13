@@ -33,14 +33,17 @@ class TestListPRs(AppTest):
         async with self.app(open_prs=[]):
             self.assertEqual(self.answer(), f"No open pull requests in {REPO}")
             self.assertFalse(self.table.display)
+            self.assert_command_line_at_bottom()
 
     async def test_t14_not_a_git_repository(self):
         async with self.app(error=NOT_A_REPO):
             self.assertEqual(self.answer(), "This folder is not a Git repository")
+            self.assert_command_line_at_bottom()
 
     async def test_t15_offline(self):
         async with self.app(error=OFFLINE):
             self.assertEqual(self.answer(), "Cannot connect to GitHub")
+            self.assert_command_line_at_bottom()
 
     async def test_t16_unknown_command(self):
         # Imported here: src/ is only on the path once tests.helpers has run.
@@ -53,6 +56,7 @@ class TestListPRs(AppTest):
     async def test_t25_gh_times_out(self):
         async with self.app(timeout=True):
             self.assertEqual(self.answer(), "Cannot connect to GitHub")
+            self.assert_command_line_at_bottom()
 
     async def test_t26_offline_after_an_empty_list(self):
         async with self.app(open_prs=[], errors={("repo", "view"): OFFLINE}):
