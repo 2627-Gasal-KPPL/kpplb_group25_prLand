@@ -68,18 +68,24 @@
 ## UC5: Clean Up After a Merged Pull Request
 - **Actor:** Developer
 - **Requirement:** R5
-- **Precondition:** The list (UC1) or the PR details (UC2) is shown
+- **Precondition:** The app is open
 - **Main steps:**
-  1. Developer types `cleanup <number>`, or chooses a PR and types `cleanup`
-  2. App checks on GitHub that the PR is merged
-  3. App deletes the local branch and any local worktree for that PR, saves the cleanup in the history, and shows `Cleaned up PR <number>`
+  1. Developer types `cleanup <number>`, or merges a PR (UC4) that has a local branch or worktree
+  2. App checks on GitHub that the PR is merged, and finds its local branch and worktree
+  3. App checks that the worktree has no unsaved changes, the branch has no commits that are not in the PR, and the branch is not checked out
+  4. App asks `Delete branch <branch> and worktree <path>? (yes/no)`, leaving out the worktree when there is none
+  5. Developer types `yes`
+  6. App deletes the worktree and the branch, saves the clean-up in the history, and shows `Deleted branch <branch> and worktree <path>`, or `Deleted branch <branch>` when there was no worktree
 - **Wrong input:**
   - Empty or not a number: app shows `Please enter a PR number`
   - PR not found: app shows `PR <number> not found`
-  - PR is not merged: app shows `PR <number> is not merged`
-  - Local branch or worktree is currently checked out: app shows `Cannot delete the checked-out branch`
-  - No local branch or worktree to delete: app shows `No local branch or worktree for PR <number>`
-  - Worktree has unsaved changes: app shows `Worktree has unsaved changes. Worktree not deleted`
+  - PR is not merged: app shows `PR <number> is not merged. Nothing deleted`
+  - No local branch and no worktree: app shows `Nothing to clean up for PR <number>`
+  - Worktree has unsaved changes: app shows `Worktree <path> has unsaved changes. Nothing deleted`
+  - Branch has commits that are not in the PR: app shows `Branch <branch> has commits that are not in PR <number>. Nothing deleted`
+  - Branch is checked out: app shows `Branch <branch> is checked out. Switch to another branch first. Nothing deleted`
+  - Developer types anything other than `yes`: app shows `Clean up cancelled`
+  - History cannot be saved: app still deletes, and adds `(could not save history: Cannot read the history file)` to the message
   - No internet: app shows `Cannot connect to GitHub`
 
 ## UC6: View Action History
@@ -88,8 +94,8 @@
 - **Precondition:** The app is open
 - **Main steps:**
   1. Developer types `history`
-  2. App reads the saved merge and clean-up history
-  3. App shows each saved action with its type, PR number, title, and time
+  2. App reads the saved merges and clean-ups of the current repository
+  3. App shows each action with its time, type, PR number, and title, the newest first
 - **Wrong input:**
-  - No history saved yet: app shows `No history yet`
-  - History file is damaged: app shows `Cannot read the history file`
+  - No history saved yet: app shows `No merges or clean-ups yet`
+  - History file is damaged: app shows `Cannot read the history file`, and keeps running

@@ -17,16 +17,19 @@ the command line.
 | `open`           | Open the chosen PR in the browser      | `open`    |
 | `merge <number>` | Merge a PR after checks pass and confirmation | `merge 25` |
 | `merge`          | Merge the chosen PR after checks pass and confirmation | `merge` |
+| `cleanup <number>` | Delete the local branch and worktree of a merged PR after confirmation | `cleanup 25` |
+| `history`        | Show the merges and clean-ups of this repository | `history` |
 | `exit`           | Close the app                          | `exit`    |
-<!-- Faeyzar: add clean up (UC5) and history (UC6) commands here -->
+
+`cleanup` needs a number, because a merged PR is not in the list of open PRs.
 
 The chosen PR is the PR shown in the details, or, when the list is shown,
 the PR chosen in the list.
 
 | Key     | What it does                                              |
 |---------|-----------------------------------------------------------|
-| `↑` `↓` | Choose a PR in the list, or scroll the PR details         |
-| `Esc`   | Go back to the list from the PR details                   |
+| `↑` `↓` | Choose a PR in the list, or scroll the PR details or the history |
+| `Esc`   | Go back to the list from the PR details or the history    |
 
 Example:
 ```
@@ -54,11 +57,48 @@ was and the line above the command line shows the message.
 
 Before merging, the app asks the user to confirm in the answer line:
 ```
- Merge PR #25 (Sprint1 view pr details)? Type yes to confirm, or anything else to cancel
+ Merge PR #25 (Sprint1 view pr details)? (yes/no)
  > yes
 ```
-After typing `yes`, the app checks that the PR has not changed, merges it on
-GitHub, saves the merge in the history, and shows `Merged PR 25`.
+Only `yes` confirms; any other answer cancels. After typing `yes`, the app
+checks that the PR has not changed, merges it on GitHub, saves the merge in the
+history, and shows `Merged PR 25`.
+
+If the PR has a local branch or worktree, the app then offers to clean up:
+```
+ Merged PR 25
+ Delete branch sprint1-view-pr-details and worktree ../wt-view? (yes/no)
+ > yes
+```
+`cleanup 25` asks the same question on one line. The part about the worktree is
+left out when there is no worktree. Any answer other than `yes`
+shows `Clean up cancelled`.
+
+Clean up deletes nothing until all checks pass:
+
+| Case                                     | Message |
+|------------------------------------------|---------|
+| Branch and worktree deleted              | `Deleted branch sprint1-view-pr-details and worktree ../wt-view` |
+| Branch deleted, there was no worktree    | `Deleted branch sprint1-view-pr-details` |
+| No local branch and no worktree          | `Nothing to clean up for PR 25` |
+| PR is not merged                         | `PR 25 is not merged. Nothing deleted` |
+| Worktree has unsaved changes             | `Worktree ../wt-view has unsaved changes. Nothing deleted` |
+| Branch has commits that are not in the PR | `Branch sprint1-view-pr-details has commits that are not in PR 25. Nothing deleted` |
+| Branch is checked out in this folder     | `Branch sprint1-view-pr-details is checked out. Switch to another branch first. Nothing deleted` |
+| History cannot be saved                  | `Deleted branch sprint1-view-pr-details (could not save history: Cannot read the history file)` |
+
+`history` shows the merges and clean-ups of the current repository in place of
+the list, the newest first, in local time:
+```
+ Time               Action      PR    Title
+ 2026-12-13 14:05   Cleaned up  #25   Sprint1 view pr details
+ 2026-12-13 14:02   Merged      #25   Sprint1 view pr details
+
+ > history
+```
+With no saved actions it shows `No merges or clean-ups yet`. If the history
+file is damaged it shows `Cannot read the history file`, and the app keeps
+running.
 
 ## Data Storage
 PRLand gets the open PRs from `gh pr list --json` every time the list is shown.
@@ -84,7 +124,7 @@ PRLand saves merge and clean-up actions in `~/.prland/history.json` as a JSON ar
 [
   {
     "action": "merge",
-    "repo": "kpplb_group25_prLand",
+    "repo": "2627-Gasal-KPPL/kpplb_group25_prLand",
     "pr_number": 25,
     "title": "Sprint1 view pr details",
     "branch": "sprint1-view-pr-details",
@@ -92,7 +132,17 @@ PRLand saves merge and clean-up actions in `~/.prland/history.json` as a JSON ar
   }
 ]
 ```
-<!-- Faeyzar: adjust the history file format for R5/R6 if needed -->
+A clean-up uses the same fields with `"action": "cleanup"`. `repo` is the
+`owner/name` of the repository, because one file holds the actions of every
+repository and `history` shows only the current one. `timestamp` is in UTC.
+If the file cannot be read as this array, merge and clean up still finish and
+say that the history was not saved, and the file is not overwritten.
+
+Clean up reads the PR with `gh pr view --json` and the local state with git:
+`git worktree list --porcelain` finds the worktree of the branch,
+`git status --porcelain` finds unsaved changes, and `git rev-parse` gets the
+last commit of the branch. The branch is deleted only if that commit is the
+`headRefOid` of the merged PR, so commits that were never pushed are not lost.
 
 The PR details show the review status with these words:
 
@@ -123,7 +173,9 @@ src/
     |-- commands.py         Reads a typed command
     |-- browser.py          Opens a PR page in the browser
     |-- merge.py            Checks if a PR can be merged and merges it
-    |-- history.py          Saves merge and clean-up actions
+    |-- history.py          Saves and reads merge and clean-up actions
+    |-- git.py              Runs git
+    |-- cleanup.py          Checks and deletes the local branch and worktree of a merged PR
     `-- ui/
         |-- app.py          The app
         |-- pr_list.py      The list of PRs and the command line
@@ -146,13 +198,22 @@ src/
 | `open_page()`                     | `browser.py`       | Open a PR page and return the answer        | R3         |
 | `check_mergeable()`               | `merge.py`         | Check that a PR is open, not a draft, and all checks pass | R4 |
 | `merge_pr()`                      | `merge.py`         | Re-check, merge on GitHub, and record in history | R4    |
-| `record_action()`                 | `history.py`       | Append a merge or clean-up action to history | R4        |
-| `PRListScreen.on_input_submitted()` | `ui/pr_list.py`  | Run the typed command or merge confirmation | R1, R2, R3, R4 |
+| `record_action()`                 | `history.py`       | Append a merge or clean-up action to history | R4, R5, R6 |
+| `read_actions()`                  | `history.py`       | Get the actions of one repository, newest first, ready to show | R6 |
+| `run_git()`                       | `git.py`           | Run `git` and return its plain text output  | R5         |
+| `plan_cleanup()`                  | `cleanup.py`       | Find the branch and worktree of a PR and check that they can be deleted | R5 |
+| `run_cleanup()`                   | `cleanup.py`       | Delete the worktree and branch, and record in history | R5 |
+| `PRListScreen.on_input_submitted()` | `ui/pr_list.py`  | Run the typed command or answer the question asked | R1, R2, R3, R4, R5 |
+| `PRListScreen.ask()`              | `ui/pr_list.py`    | Ask a question ending in `(yes/no)` and remember what to do on `yes` | R4, R5 |
+| `PRListScreen.show()`             | `ui/pr_list.py`    | Show the list, the PR details or the history, and hide the others | R1, R2, R6 |
 | `PRListScreen.show_list()`        | `ui/pr_list.py`    | Show the list, or why it is empty           | R1         |
 | `PRListScreen.view_pr()`          | `ui/pr_list.py`    | Get the typed or chosen PR and show its details | R2     |
 | `PRListScreen.open_pr()`          | `ui/pr_list.py`    | Open the typed or chosen PR                 | R3         |
 | `PRListScreen.merge_pr()`         | `ui/pr_list.py`    | Check a PR and ask for merge confirmation   | R4         |
-| `PRListScreen.confirm_merge()`    | `ui/pr_list.py`    | Merge the confirmed PR and refresh the list | R4         |
+| `PRListScreen.confirm_merge()`    | `ui/pr_list.py`    | Merge the confirmed PR, refresh the list, and offer clean up | R4, R5 |
+| `PRListScreen.cleanup_pr()`       | `ui/pr_list.py`    | Check a PR and ask for clean-up confirmation | R5        |
+| `PRListScreen.confirm_cleanup()`  | `ui/pr_list.py`    | Clean up the confirmed PR                   | R5         |
+| `PRListScreen.show_history()`     | `ui/pr_list.py`    | Show the history of this repository         | R6         |
 | `PRDetails.show_pr()`             | `ui/pr_details.py` | Show the details of one PR                  | R2         |
 
 - `list_open()` gets all open PRs. `get_pr()` gets one PR by its number, also a
@@ -163,3 +224,12 @@ src/
 - Each command runs a method named `command_<name>()` in `PRListScreen`, for
   example `command_view()`. A new command only needs a line in `USAGE` and this
   method. The app stops at start if a command in `USAGE` has no method.
+- `plan_cleanup()` returns a `Cleanup` with `pr`, `branch` and `worktree`, or
+  raises an error whose message says why nothing is deleted. `run_cleanup()`
+  only runs after the user confirms, so nothing is deleted before all checks pass.
+- `GitError` is a kind of `GhError`, so the screen shows git and gh errors the
+  same way.
+- `record_action()` and `read_actions()` read the file the same way. A damaged
+  file raises `Cannot read the history file` instead of stopping the app.
+- One `ask()` handles every yes question (merge, clean up, and clean up after
+  merge), so a new question does not need new code in `on_input_submitted()`.
