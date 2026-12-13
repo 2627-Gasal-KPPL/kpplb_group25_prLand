@@ -46,3 +46,26 @@ Tested by Faeyzar on `main` (`8eb40f2`) with Textual headless runs (`tests/test_
 | T27 | R3 | Number with `#` | Type `open #24` | Browser opens PR 24 | Opened PR 24's URL | Pass |
 | T28 | R3 | Open after going back | Type `view 25`, press `Esc`, type `open` | Browser opens the PR chosen in the list (#28), not #25 | Opened PR 28's URL | Pass |
 | T29 | R3 | Browser takes too long | Type `open 24` when the browser does not answer in time | `Cannot open the browser. Link: <url>` | Showed `Cannot open the browser. Link: https://github.com/2627-Gasal-KPPL/kpplb_group25_prLand/pull/24` | Pass |
+
+## Sprint 2 — Merge a PR (R4 / UC4)
+Tested by Faeyzar on `sprint2-test-merge` (fix `c5820f2`) with Textual headless runs (`tests/test_merge_pr.py`), with `gh` and `git` mocked and the history file in a temporary folder.
+
+| ID | Requirement | Case | Input / Steps | Expected | Actual | Status |
+|---|---|---|---|---|---|---|
+| T44 | R4 | Merge by number | Type `merge 24`, then `yes` | Asks `Merge PR #24 (Passing checks)? (yes/no)`; runs `gh pr merge 24 --merge --match-head-commit sha24`; shows `Merged PR 24`; #24 leaves the list; the merge is saved in the history | As expected; history has `merge`, the repository, PR 24 and branch `branch-24` | Pass |
+| T45 | R4 | Merge the chosen PR | Press `↓` three times to choose #24, type `merge` | Asks about PR #24 | Asked `Merge PR #24 (Passing checks)? (yes/no)` | Pass |
+| T46 | R4 | Merge from the PR details | Type `view 24`, `merge`, then `yes` | Asks about PR #24, merges it, and goes back to the list | Showed `Merged PR 24` on the list | Pass |
+| T47 | R4 | Cancel | Type `merge 24`, then answer `no`, `y` or nothing; also press `Esc` on the question | The question is asked each time; then `Merge cancelled`; nothing merged or saved | All four showed the question, then `Merge cancelled`; `gh pr merge` was not run; no history file | Pass |
+| T48 | R4 | Not a number | Type `merge abc`, `merge 0`, `merge 1 2`, `merge ²`; `merge` with an empty list | `Please enter a PR number` | Showed `Please enter a PR number` for all five | Pass |
+| T49 | R4 | PR not found | Type `merge 999999` | `PR 999999 not found` | Showed `PR 999999 not found` | Pass |
+| T50 | R4 | Already merged or closed | Type `merge 25` (merged), `merge 22` (closed) | `PR 25 is already merged`, `PR 22 is closed` | Showed both messages | Pass |
+| T51 | R4 | Draft | Type `merge 21` (a draft) | `Cannot merge PR 21: PR is a draft` | Showed that message | Pass |
+| T52 | R4 | Checks not passed | Type `merge 23` (failed), `merge 28` (stale), `merge 26` (running), `merge 27` (none) | `Cannot merge PR 23: checks failed`, `Cannot merge PR 28: checks failed`, `Cannot merge PR 26: checks are still running`, `Cannot merge PR 27: no checks have passed`; nothing merged | Showed the four messages; `gh pr merge` was not run | Pass |
+| T53 | R4 | PR changed before `yes` | Type `merge 24`; a new commit is pushed; type `yes` | `PR 24 changed since it was checked. Run merge again`; nothing merged | Showed that message; `gh pr merge` was not run | Pass |
+| T54 | R4 | GitHub refuses a changed PR | Type `merge 24`, `yes`; a commit is pushed after the app checks again, so `gh pr merge` says `Head branch was modified` | `PR 24 changed since it was checked. Run merge again`; nothing saved | First failed: showed `PR changed since it was checked. Run merge again` without the number. Re-tested after fix `c5820f2`: showed `PR 24 changed since it was checked. Run merge again` | Pass |
+| T55 | R4 | Offline when merging | Type `merge 24`, `yes`; `gh pr merge` cannot connect | `Cannot connect to GitHub`; nothing saved | `gh pr merge` was run and failed; showed `Cannot connect to GitHub`; no history file | Pass |
+| T56 | R4 | History cannot be saved | History file contains `{broken`; merge PR 24 | `Merged PR 24 (could not save history: Cannot read the history file)`; the file is not overwritten | As expected; the file still contains `{broken` | Pass |
+| T57 | R4, R5 | Offer clean up after the merge | PR 24's branch exists locally; merge it, then answer `no` | `Merged PR 24` and `Delete branch branch-24? (yes/no)`; `no` shows `Clean up cancelled` and deletes nothing | As expected; `git branch -D` was not run | Pass |
+| T58 | R4 | PR merged or failed before `yes` | Type `merge 24`; someone else merges it, or a check fails; type `yes` | `PR 24 is already merged`, or `Cannot merge PR 24: checks failed`; nothing merged | Showed each message; `gh pr merge` was not run | Pass |
+| T59 | R4 | Merge the last open PR | Only #24 is open; merge it | `Merged PR 24` and `No open pull requests in 2627-Gasal-KPPL/kpplb_group25_prLand` under it | Showed both lines | Pass |
+| T60 | R4, R5 | Clean up not possible after the merge | PR 24's local branch has a commit that was never pushed; merge it | `Merged PR 24` and `Branch branch-24 has commits that are not in PR 24. Nothing deleted` under it; no question | Showed both lines and no question | Pass |
