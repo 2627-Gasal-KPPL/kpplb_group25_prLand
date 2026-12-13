@@ -35,7 +35,7 @@ class PRListScreen(Screen):
         table = self.query_one(DataTable)
         table.add_columns("#", "Title", "Checks")
         table.can_focus = False
-        self.query_one(PRDetails).display = False
+        self.show(table)
         self.query_one(Input).focus()
         self.show_list()
 
@@ -47,17 +47,17 @@ class PRListScreen(Screen):
 
     def action_move_cursor(self, rows):
         """Choose a PR in the list, or scroll the PR details when they are shown."""
-        details = self.query_one(PRDetails)
-        if details.display:
-            details.scroll_relative(y=rows, animate=False)
-            return
+        shown = self.shown_widget()
         table = self.query_one(DataTable)
+        if shown is not table:
+            shown.scroll_relative(y=rows, animate=False)
+            return
         table.move_cursor(row=table.cursor_row + rows)
 
     def action_go_back(self):
         """Go back to the list when the PR details are shown."""
         self.pending_merge = None
-        if self.query_one(PRDetails).display:
+        if self.shown_widget() is not self.query_one(DataTable):
             self.show_list()
 
     async def on_input_submitted(self, event: Input.Submitted):
@@ -101,9 +101,8 @@ class PRListScreen(Screen):
     @work(exclusive=True, group="command")
     async def show_list(self, status_message=""):
         """R1: get the open PRs and show them, or show why they cannot be shown."""
-        self.query_one(PRDetails).display = False
         table = self.query_one(DataTable)
-        table.display = True
+        self.show(table)
         table.loading = True
         try:
             prs = await asyncio.to_thread(pull_requests.list_open)
@@ -127,9 +126,10 @@ class PRListScreen(Screen):
             table.add_row(f"#{pr.number}", pr.title, pr.status, key=str(pr.number))
         table.display = bool(prs)
 
-    def show_details(self):
-        self.query_one(DataTable).display = False
-        self.query_one(PRDetails).display = True
+    def show(self, widget):
+        """Show either the list or the PR details, and hide the other."""
+        for view in (self.query_one(DataTable), self.query_one(PRDetails)):
+            view.display = view is widget
 
     def shown_widget(self):
         """The list or the PR details, whichever is shown now."""
@@ -162,8 +162,9 @@ class PRListScreen(Screen):
             return
         finally:
             shown.loading = False
-        self.query_one(PRDetails).show_pr(pr)
-        self.show_details()
+        details = self.query_one(PRDetails)
+        details.show_pr(pr)
+        self.show(details)
         self.answer("")
 
     @work
