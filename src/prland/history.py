@@ -1,6 +1,6 @@
 """Saves merge and clean-up actions to ~/.prland/history.json and reads them back."""
 import json
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from prland import pull_requests
@@ -31,7 +31,7 @@ def record_action(action, pr, repo, path=None):
         "pr_number": pr.number,
         "title": pr.title,
         "branch": pr.head,
-        "timestamp": datetime.now(UTC).strftime(TIME_FORMAT),
+        "timestamp": datetime.now(timezone.utc).strftime(TIME_FORMAT),
     })
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
@@ -91,5 +91,5 @@ def is_valid(entry):
 
 def local_time(timestamp):
     """Turn a saved UTC timestamp into local time"""
-    saved = datetime.strptime(timestamp, TIME_FORMAT).replace(tzinfo=UTC)
+    saved = datetime.strptime(timestamp, TIME_FORMAT).replace(tzinfo=timezone.utc)
     return saved.astimezone().strftime("%Y-%m-%d %H:%M")

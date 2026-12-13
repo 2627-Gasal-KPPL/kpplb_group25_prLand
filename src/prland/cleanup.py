@@ -1,6 +1,7 @@
 """Checks and deletes the local branch and worktree of a merged PR (UC5 / R5)."""
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from prland import history, pull_requests
 from prland.gh import GhError
@@ -44,7 +45,7 @@ def plan_cleanup(number):
     block = worktree_block(branch)
     if block:
         folder = block["worktree"]
-        worktree = os.path.relpath(folder, here)
+        worktree = shown_path(folder, here)
         if block["main"] or same_folder(folder, here):
             raise GhError(f"Branch {branch} is checked out. Switch to another branch first. Nothing deleted")
         if "locked" in block:
@@ -95,6 +96,14 @@ def worktree_block(branch):
         if fields.get("branch") == f"refs/heads/{branch}":
             return fields | {"main": index == 0}
     return None
+
+
+def shown_path(folder, here):
+    """The folder as the user sees it: from the repository, with / on every OS, like ../wt-x."""
+    try:
+        return Path(os.path.relpath(os.path.realpath(folder), os.path.realpath(here))).as_posix()
+    except ValueError:  # on Windows, a folder on another drive has no relative path
+        return Path(folder).as_posix()
 
 
 def same_folder(first, second):
