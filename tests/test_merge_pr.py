@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from prland import history, merge
 from prland.checks import Check
+from prland.cleanup import NothingToCleanUp
 from prland.gh import user_message
 from prland.pull_requests import PullRequest
 from prland.ui.app import PRLandApp
@@ -113,6 +114,7 @@ class TestMergeUI(unittest.IsolatedAsyncioTestCase):
                 patch("prland.pull_requests.repo_name", return_value="2627-Gasal-KPPL/kpplb_group25_prLand"),
                 patch("prland.pull_requests.get_pr", return_value=pr_pass),
                 patch("prland.merge.run_gh_text", side_effect=fake_run_gh_text),
+                patch("prland.cleanup.plan_cleanup", side_effect=NothingToCleanUp("Nothing to clean up for PR 25")),
             ):
                 app = PRLandApp()
                 async with app.run_test() as pilot:
