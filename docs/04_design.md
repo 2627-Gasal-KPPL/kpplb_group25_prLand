@@ -179,7 +179,8 @@ src/
     `-- ui/
         |-- app.py          The app
         |-- pr_list.py      The list of PRs and the command line
-        `-- pr_details.py   The details of one PR
+        |-- pr_details.py   The details of one PR
+        `-- history_view.py The history of merges and clean-ups
 ```
 
 | Function                          | File               | Job                                         | Req        |
@@ -215,6 +216,7 @@ src/
 | `PRListScreen.confirm_cleanup()`  | `ui/pr_list.py`    | Clean up the confirmed PR                   | R5         |
 | `PRListScreen.show_history()`     | `ui/pr_list.py`    | Show the history of this repository         | R6         |
 | `PRDetails.show_pr()`             | `ui/pr_details.py` | Show the details of one PR                  | R2         |
+| `HistoryView.show_rows()`         | `ui/history_view.py` | Show each action with its time, type, PR number, and title | R6 |
 
 - `list_open()` gets all open PRs. `get_pr()` gets one PR by its number, also a
   PR that is merged or closed. Both return the same `PullRequest`, with `number`,
