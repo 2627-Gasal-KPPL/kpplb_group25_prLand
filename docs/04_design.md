@@ -29,7 +29,7 @@ the PR chosen in the list.
 | Key     | What it does                                              |
 |---------|-----------------------------------------------------------|
 | `↑` `↓` | Choose a PR in the list, or scroll the PR details or the history |
-| `Esc`   | Go back to the list from the PR details or the history    |
+| `Esc`   | Cancel the question asked, and go back to the list from the PR details or the history |
 
 Example:
 ```
@@ -64,15 +64,19 @@ Only `yes` confirms; any other answer cancels. After typing `yes`, the app
 checks that the PR has not changed, merges it on GitHub, saves the merge in the
 history, and shows `Merged PR 25`.
 
-If the PR has a local branch or worktree, the app then offers to clean up:
+If the PR has a local branch, the app then offers to clean up:
 ```
  Merged PR 25
  Delete branch sprint1-view-pr-details and worktree ../wt-view? (yes/no)
  > yes
 ```
 `cleanup 25` asks the same question on one line. The part about the worktree is
-left out when there is no worktree. Any answer other than `yes`
-shows `Clean up cancelled`.
+left out when there is no worktree. Any answer other than `yes`, or pressing
+`Esc`, shows `Clean up cancelled`.
+
+If the PR has no local branch, the app shows only `Merged PR 25`. If it cannot
+be cleaned up, the reason is shown under it. If the list is now empty or cannot
+be shown, that reason is shown under `Merged PR 25` too.
 
 Clean up deletes nothing until all checks pass:
 
@@ -80,12 +84,18 @@ Clean up deletes nothing until all checks pass:
 |------------------------------------------|---------|
 | Branch and worktree deleted              | `Deleted branch sprint1-view-pr-details and worktree ../wt-view` |
 | Branch deleted, there was no worktree    | `Deleted branch sprint1-view-pr-details` |
-| No local branch and no worktree          | `Nothing to clean up for PR 25` |
+| No local branch                          | `Nothing to clean up for PR 25` |
 | PR is not merged                         | `PR 25 is not merged. Nothing deleted` |
 | Worktree has unsaved changes             | `Worktree ../wt-view has unsaved changes. Nothing deleted` |
 | Branch has commits that are not in the PR | `Branch sprint1-view-pr-details has commits that are not in PR 25. Nothing deleted` |
-| Branch is checked out in this folder     | `Branch sprint1-view-pr-details is checked out. Switch to another branch first. Nothing deleted` |
+| Branch is checked out in this folder or the main folder | `Branch sprint1-view-pr-details is checked out. Switch to another branch first. Nothing deleted` |
+| Worktree is locked                       | `Worktree ../wt-view is locked. Nothing deleted` |
+| Worktree of the branch was added or removed after the question | `PR 25 changed since it was checked. Run cleanup again. Nothing deleted` |
+| git deleted the worktree but not the branch | `Deleted worktree ../wt-view, but not branch sprint1-view-pr-details: <git error>` |
 | History cannot be saved                  | `Deleted branch sprint1-view-pr-details (could not save history: Cannot read the history file)` |
+
+If git fails, the line shows git's message, such as
+`This folder is not a Git repository` or `The git command is not installed`.
 
 `history` shows the merges and clean-ups of the current repository in place of
 the list, the newest first, in local time:
@@ -136,13 +146,22 @@ A clean-up uses the same fields with `"action": "cleanup"`. `repo` is the
 `owner/name` of the repository, because one file holds the actions of every
 repository and `history` shows only the current one. `timestamp` is in UTC.
 If the file cannot be read as this array, merge and clean up still finish and
-say that the history was not saved, and the file is not overwritten.
+say that the history was not saved, and the file is not overwritten. If the
+name of the repository cannot be read, `repo` is empty, so `history` does not
+show that action.
 
 Clean up reads the PR with `gh pr view --json` and the local state with git:
-`git worktree list --porcelain` finds the worktree of the branch,
-`git status --porcelain` finds unsaved changes, and `git rev-parse` gets the
-last commit of the branch. The branch is deleted only if that commit is the
-`headRefOid` of the merged PR, so commits that were never pushed are not lost.
+`git for-each-ref` gets the last commit of the branch,
+`git worktree list --porcelain -z` finds the worktree of the branch and whether
+it is locked or its folder is gone, and `git status --porcelain` finds unsaved
+changes. The branch is deleted only if its last commit is the `headRefOid` of
+the merged PR, so commits that were never pushed are not lost.
+
+After `yes`, all checks run again. Only then do `git worktree remove` and
+`git branch -D` run, so a commit made while the question was shown is not lost.
+Clean up always runs `git worktree prune` first, so git forgets any worktree
+whose folder was deleted by hand. Files ignored by git, such as `.venv` or
+`__pycache__`, are deleted with the worktree.
 
 The PR details show the review status with these words:
 
@@ -200,19 +219,24 @@ src/
 | `check_mergeable()`               | `merge.py`         | Check that a PR is open, not a draft, and all checks pass | R4 |
 | `merge_pr()`                      | `merge.py`         | Re-check, merge on GitHub, and record in history | R4    |
 | `record_action()`                 | `history.py`       | Append a merge or clean-up action to history | R4, R5, R6 |
+| `save_action()`                   | `history.py`       | Record an action, and return the note to add to its message if saving failed | R4, R5 |
 | `read_actions()`                  | `history.py`       | Get the actions of one repository, newest first, ready to show | R6 |
 | `run_git()`                       | `git.py`           | Run `git` and return its plain text output  | R5         |
 | `plan_cleanup()`                  | `cleanup.py`       | Find the branch and worktree of a PR and check that they can be deleted | R5 |
-| `run_cleanup()`                   | `cleanup.py`       | Delete the worktree and branch, and record in history | R5 |
+| `run_cleanup()`                   | `cleanup.py`       | Check again, delete the worktree and branch, and record in history | R5 |
 | `PRListScreen.on_input_submitted()` | `ui/pr_list.py`  | Run the typed command or answer the question asked | R1, R2, R3, R4, R5 |
+| `PRListScreen.answer()`           | `ui/pr_list.py`    | Show a message, and drop any question asked | R1, R2, R3, R4, R5, R6 |
 | `PRListScreen.ask()`              | `ui/pr_list.py`    | Ask a question ending in `(yes/no)` and remember what to do on `yes` | R4, R5 |
+| `PRListScreen.action_go_back()`   | `ui/pr_list.py`    | Cancel the question asked, and go back to the list | R2, R4, R5, R6 |
 | `PRListScreen.show()`             | `ui/pr_list.py`    | Show the list, the PR details or the history, and hide the others | R1, R2, R6 |
 | `PRListScreen.show_list()`        | `ui/pr_list.py`    | Show the list, or why it is empty           | R1         |
+| `PRListScreen.load_list()`        | `ui/pr_list.py`    | Get and show the list, and return why it is empty | R1, R4 |
 | `PRListScreen.view_pr()`          | `ui/pr_list.py`    | Get the typed or chosen PR and show its details | R2     |
 | `PRListScreen.open_pr()`          | `ui/pr_list.py`    | Open the typed or chosen PR                 | R3         |
 | `PRListScreen.merge_pr()`         | `ui/pr_list.py`    | Check a PR and ask for merge confirmation   | R4         |
 | `PRListScreen.confirm_merge()`    | `ui/pr_list.py`    | Merge the confirmed PR, refresh the list, and offer clean up | R4, R5 |
 | `PRListScreen.cleanup_pr()`       | `ui/pr_list.py`    | Check a PR and ask for clean-up confirmation | R5        |
+| `PRListScreen.ask_cleanup()`      | `ui/pr_list.py`    | Ask to clean up a PR, under the merge message if there is one | R5 |
 | `PRListScreen.confirm_cleanup()`  | `ui/pr_list.py`    | Clean up the confirmed PR                   | R5         |
 | `PRListScreen.show_history()`     | `ui/pr_list.py`    | Show the history of this repository         | R6         |
 | `PRDetails.show_pr()`             | `ui/pr_details.py` | Show the details of one PR                  | R2         |
@@ -226,9 +250,17 @@ src/
 - Each command runs a method named `command_<name>()` in `PRListScreen`, for
   example `command_view()`. A new command only needs a line in `USAGE` and this
   method. The app stops at start if a command in `USAGE` has no method.
-- `plan_cleanup()` returns a `Cleanup` with `pr`, `branch` and `worktree`, or
-  raises an error whose message says why nothing is deleted. `run_cleanup()`
-  only runs after the user confirms, so nothing is deleted before all checks pass.
+- `plan_cleanup()` returns a `Cleanup` with `pr`, `branch`, `tip` (its last
+  commit), `folder` (the full path of the worktree, for git) and `worktree` (the
+  same folder as shown to the user), or raises an error whose message says why
+  nothing is deleted. `NothingToCleanUp` is that error when there is no local
+  branch, so after a merge the app shows only the merge message. `run_cleanup()` only runs after the
+  user confirms, so nothing is deleted before all checks pass.
+- `save_action()` is used by both merge and clean up, so both finish and add
+  `(could not save history: ...)` when the history cannot be saved.
+- `confirm_merge()` waits for `load_list()` before it asks about clean up, so
+  refreshing the list cannot overwrite the question. `answer()` drops any
+  question asked, so a question only waits for an answer while it is shown.
 - `GitError` is a kind of `GhError`, so the screen shows git and gh errors the
   same way.
 - `record_action()` and `read_actions()` read the file the same way. A damaged
