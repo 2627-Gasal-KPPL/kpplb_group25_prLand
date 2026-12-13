@@ -30,13 +30,4 @@ def merge_pr(pr, repo=None, history_path=None):
     if reason:
         raise GhError(reason)
     run_gh_text("pr", "merge", str(pr.number), "--merge", "--match-head-commit", pr.head_oid)
-    if repo is None:
-        try:
-            repo = pull_requests.repo_name()
-        except GhError:
-            repo = ""
-    try:
-        history.record_action("merge", latest, repo, path=history_path)
-    except OSError as error:
-        return f"Merged PR {pr.number} (could not save history: {error.strerror})"
-    return f"Merged PR {pr.number}"
+    return f"Merged PR {pr.number}" + history.save_action("merge", latest, repo, path=history_path)
