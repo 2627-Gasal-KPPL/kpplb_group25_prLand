@@ -63,6 +63,7 @@
   - Checks failed, pending, or none: app shows `Cannot merge PR <number>: checks failed`, `Cannot merge PR <number>: checks are still running`, or `Cannot merge PR <number>: no checks have passed`
   - Developer types anything other than `yes`: app shows `Merge cancelled`
   - PR changed since it was checked: app shows `PR <number> changed since it was checked. Run merge again`
+  - History cannot be saved: app still merges, and adds `(could not save history: Cannot read the history file)` to the message
   - No internet: app shows `Cannot connect to GitHub`
 
 ## UC5: Clean Up After a Merged Pull Request
@@ -70,7 +71,7 @@
 - **Requirement:** R5
 - **Precondition:** The app is open
 - **Main steps:**
-  1. Developer types `cleanup <number>`, or merges a PR (UC4) that has a local branch or worktree
+  1. Developer types `cleanup <number>`, or merges a PR (UC4) that has a local branch
   2. App checks on GitHub that the PR is merged, and finds its local branch and worktree
   3. App checks that the worktree has no unsaved changes, the branch has no commits that are not in the PR, and the branch is not checked out
   4. App asks `Delete branch <branch> and worktree <path>? (yes/no)`, leaving out the worktree when there is none
@@ -80,11 +81,14 @@
   - Empty or not a number: app shows `Please enter a PR number`
   - PR not found: app shows `PR <number> not found`
   - PR is not merged: app shows `PR <number> is not merged. Nothing deleted`
-  - No local branch and no worktree: app shows `Nothing to clean up for PR <number>`
+  - No local branch: app shows `Nothing to clean up for PR <number>`
   - Worktree has unsaved changes: app shows `Worktree <path> has unsaved changes. Nothing deleted`
   - Branch has commits that are not in the PR: app shows `Branch <branch> has commits that are not in PR <number>. Nothing deleted`
-  - Branch is checked out: app shows `Branch <branch> is checked out. Switch to another branch first. Nothing deleted`
-  - Developer types anything other than `yes`: app shows `Clean up cancelled`
+  - Branch is checked out in this folder or the main folder: app shows `Branch <branch> is checked out. Switch to another branch first. Nothing deleted`
+  - Worktree is locked: app shows `Worktree <path> is locked. Nothing deleted`
+  - Developer types anything other than `yes`, or presses `Esc`: app shows `Clean up cancelled`
+  - Worktree of the branch was added or removed after the question: app shows `PR <number> changed since it was checked. Run cleanup again. Nothing deleted`
+  - git deletes the worktree but not the branch: app shows `Deleted worktree <path>, but not branch <branch>: <git error>`
   - History cannot be saved: app still deletes, and adds `(could not save history: Cannot read the history file)` to the message
   - No internet: app shows `Cannot connect to GitHub`
 

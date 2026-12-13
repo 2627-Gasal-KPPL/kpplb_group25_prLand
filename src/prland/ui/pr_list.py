@@ -1,4 +1,4 @@
-"""The list of open PRs (UC1), the PR details (UC2), the history (UC6), and the command line."""
+"""The list of open PRs (UC1), the PR details (UC2), merge (UC4), clean up (UC5), the history (UC6), and the command line."""
 import asyncio
 from typing import ClassVar
 
@@ -7,7 +7,7 @@ from textual.binding import BindingType
 from textual.screen import Screen
 from textual.widgets import DataTable, Header, Input, Static
 
-from prland import browser, history, merge, pull_requests
+from prland import browser, cleanup, history, merge, pull_requests
 from prland.commands import USAGE, parse_command
 from prland.gh import GhError
 from prland.ui.history_view import HistoryView
@@ -27,13 +27,13 @@ class PRListScreen(Screen):
         yield DataTable(cursor_type="row")
         yield PRDetails(id="details")
         yield HistoryView(id="history")
-        yield Static(id="answer")
+        yield Static(id="answer", markup=False)  # PR titles and paths may contain [ ]
         yield Input(placeholder=f"Type a command: {', '.join(USAGE.values())}")
 
     async def on_mount(self):
         self.check_commands()
         self.prs = {}
-        self.pending_merge = None
+        self.pending = None  # (on_yes, cancelled) while a question waits for its answer
         table = self.query_one(DataTable)
         table.add_columns("#", "Title", "Checks")
         table.can_focus = False
@@ -57,21 +57,23 @@ class PRListScreen(Screen):
         table.move_cursor(row=table.cursor_row + rows)
 
     def action_go_back(self):
-        """Go back to the list when the PR details or the history are shown."""
-        self.pending_merge = None
+        """Cancel the question asked, and go back to the list from the PR details or the history."""
+        _, cancelled = self.pending or (None, "")
+        if cancelled:
+            self.answer(cancelled)
         if self.shown_widget() is not self.query_one(DataTable):
-            self.show_list()
+            self.show_list(cancelled)
 
     async def on_input_submitted(self, event: Input.Submitted):
-        """Run the typed command or handle merge confirmation."""
+        """Run the typed command, or answer the question asked."""
         event.input.value = ""
-        if self.pending_merge is not None:
-            pr = self.pending_merge
-            self.pending_merge = None
+        if self.pending:
+            on_yes, cancelled = self.pending
             if event.value.strip().lower() == "yes":
-                self.confirm_merge(pr)
+                self.answer("")  # take the question away, so a second yes cannot answer the next one
+                on_yes()
             else:
-                self.answer("Merge cancelled")
+                self.answer(cancelled)
             return
         if not event.value.strip():
             return
@@ -94,6 +96,9 @@ class PRListScreen(Screen):
     async def command_merge(self, command):
         self.merge_pr(command.number)
 
+    async def command_cleanup(self, command):
+        self.cleanup_pr(command.number)
+
     async def command_history(self, _):
         self.show_history()
 
@@ -101,23 +106,34 @@ class PRListScreen(Screen):
         self.app.exit()
 
     def answer(self, text):
+        """Show a message. It replaces any question asked, so that question is dropped."""
         self.query_one("#answer").update(text)
+        self.pending = None
+
+    def ask(self, question, on_yes, cancelled):
+        """Ask a question ending in (yes/no) and remember what to do on yes."""
+        self.answer(f"{question} (yes/no)")
+        self.pending = (on_yes, cancelled)
 
     @work(exclusive=True, group="command")
     async def show_list(self, status_message=""):
         """R1: get the open PRs and show them, or show why they cannot be shown."""
+        self.answer(await self.load_list() or status_message)
+
+    async def load_list(self):
+        """Get the open PRs and show them. Return why they cannot be shown, or an empty string."""
         table = self.query_one(DataTable)
         self.show(table)
         table.loading = True
         try:
             prs = await asyncio.to_thread(pull_requests.list_open)
-            answer = "" if prs else await self.no_prs_message()
+            reason = "" if prs else await self.no_prs_message()
         except GhError as error:
-            prs, answer = [], str(error)
+            prs, reason = [], str(error)
         finally:
             table.loading = False
         self.fill_table(prs)
-        self.answer(answer or status_message)
+        return reason
 
     async def no_prs_message(self):
         repo = await asyncio.to_thread(pull_requests.repo_name)
@@ -212,12 +228,11 @@ class PRListScreen(Screen):
         if reason:
             self.answer(reason)
             return
-        self.pending_merge = pr
-        self.answer(f"Merge PR #{pr.number} ({pr.title})? Type yes to confirm, or anything else to cancel")
+        self.ask(f"Merge PR #{pr.number} ({pr.title})?", lambda: self.confirm_merge(pr), "Merge cancelled")
 
     @work(exclusive=True, group="command")
     async def confirm_merge(self, pr):
-        """R4: merge the confirmed PR, record it in history, and refresh the list."""
+        """R4, R5: merge the confirmed PR, refresh the list, and offer to clean up."""
         shown = self.shown_widget()
         shown.loading = True
         try:
@@ -227,7 +242,55 @@ class PRListScreen(Screen):
             return
         finally:
             shown.loading = False
-        self.show_list(message)
+        self.answer(message)  # shown at once, in case another command cancels the rest
+        reason = await self.load_list()
+        table = self.query_one(DataTable)
+        table.loading = True
+        try:
+            await self.ask_cleanup(pr.number, lines(message, reason))
+        finally:
+            table.loading = False
+
+    @work(exclusive=True, group="command")
+    async def cleanup_pr(self, number):
+        """R5: check that the PR can be cleaned up and ask the user to confirm."""
+        if number is None:
+            self.answer("Please enter a PR number")
+            return
+        shown = self.shown_widget()
+        shown.loading = True
+        try:
+            await self.ask_cleanup(number)
+        finally:
+            shown.loading = False
+
+    async def ask_cleanup(self, number, above=""):
+        """Ask to delete the branch and worktree of a PR, under a message if there is one.
+
+        When there is a message above (after a merge), show only it if the PR has no local branch.
+        """
+        try:
+            plan = await asyncio.to_thread(cleanup.plan_cleanup, number)
+        except cleanup.NothingToCleanUp as error:
+            self.answer(above or str(error))
+            return
+        except GhError as error:
+            self.answer(lines(above, str(error)))
+            return
+        self.ask(lines(above, f"Delete {plan.targets}?"), lambda: self.confirm_cleanup(plan), "Clean up cancelled")
+
+    @work(exclusive=True, group="command")
+    async def confirm_cleanup(self, plan):
+        """R5: delete the branch and worktree of the confirmed PR, and record it in history."""
+        shown = self.shown_widget()
+        shown.loading = True
+        try:
+            message = await asyncio.to_thread(cleanup.run_cleanup, plan)
+        except GhError as error:
+            message = str(error)
+        finally:
+            shown.loading = False
+        self.answer(message)
 
     @work(exclusive=True, group="command")
     async def show_history(self):
@@ -249,3 +312,8 @@ class PRListScreen(Screen):
         view.show_rows(rows)
         self.show(view)
         self.answer("")
+
+
+def lines(*texts):
+    """Join the lines of the texts, without empty or repeated lines."""
+    return "\n".join(dict.fromkeys(line for text in texts for line in text.splitlines() if line))
