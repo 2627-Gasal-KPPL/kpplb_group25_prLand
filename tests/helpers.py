@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from textual.widgets import DataTable, Static
+from textual.widgets import DataTable, Input, Static
 
 # So prland can be imported without installing it.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -205,6 +205,10 @@ class AppTest(unittest.IsolatedAsyncioTestCase):
 
     def answer(self):
         return str(self.screen.query_one("#answer", Static).content)
+
+    def assert_command_line_at_bottom(self):
+        """The command line stays at the bottom of the screen, also when the list is hidden."""
+        self.assertEqual(self.screen.query_one(Input).region.bottom, self.screen.size.height)
 
     def rows(self):
         return [[str(cell) for cell in self.table.get_row_at(i)] for i in range(self.table.row_count)]
