@@ -14,6 +14,8 @@ def run_git(*args):
     """Run git with the given arguments and return its plain text output."""
     try:
         result = subprocess.run(["git", *args], capture_output=True, text=True, check=False,
+                                # gh and git print UTF-8, but Windows would read it as its own code page
+                                encoding="utf-8", errors="replace",
                                 timeout=TIMEOUT_SECONDS)
     except FileNotFoundError:
         raise GitError("The git command is not installed") from None

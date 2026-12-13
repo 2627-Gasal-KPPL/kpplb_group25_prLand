@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,7 +22,7 @@ REPO = "2627-Gasal-KPPL/kpplb_group25_prLand"
 
 
 def expected_local(timestamp):
-    return datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).astimezone().strftime("%Y-%m-%d %H:%M")
+    return datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M")
 
 
 async def wait_workers(screen):

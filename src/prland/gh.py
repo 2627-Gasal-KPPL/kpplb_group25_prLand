@@ -21,6 +21,8 @@ def run_gh_text(*args):
     """Run gh with the given arguments and return its plain text output."""
     try:
         result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False,
+                                # gh and git print UTF-8, but Windows would read it as its own code page
+                                encoding="utf-8", errors="replace",
                                 timeout=TIMEOUT_SECONDS)
     except FileNotFoundError:
         raise GhError("The gh command is not installed") from None

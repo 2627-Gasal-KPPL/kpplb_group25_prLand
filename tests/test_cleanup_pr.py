@@ -36,6 +36,7 @@ def make_repo(base):
     run_git(repo, "init", "-b", "main")
     run_git(repo, "config", "user.name", "Tester")
     run_git(repo, "config", "user.email", "tester@example.com")
+    run_git(repo, "config", "commit.gpgsign", "false")  # a signing setup on the machine must not break the test
     (repo / "README.md").write_text("hello\n", encoding="utf-8")
     run_git(repo, "add", "README.md")
     run_git(repo, "commit", "-m", "initial")
