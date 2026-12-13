@@ -23,11 +23,11 @@ Tested by Faeyzar on `main` (`8eb40f2`) with Textual headless runs (`tests/test_
 |---|---|---|---|---|---|---|
 | T11 | R1 | List with number, title and checks | Start the app. Open PRs have checks that passed, failed, are still running, are stale, or none | Each row shows `#<number>`, the title, and `pass`, `fail`, `pending` or `none`; a stale check counts as `fail` | `#28` stale: `fail`, `#27` none: `none`, `#26` running: `pending`, `#24` passed: `pass`, `#23` failed and running: `fail` | Pass |
 | T12 | R1 | `list` gets the PRs again | A new PR is opened, then type `list` | The new PR is at the top | Showed `#29  New PR  none` at the top | Pass |
-| T13 | R1 | No open PRs | Start the app with no open PRs | `No open pull requests in 2627-Gasal-KPPL/kpplb_group25_prLand` | Showed that message, list hidden | Pass |
-| T14 | R1 | Not in a Git repository | Start the app when `gh` says `not a git repository` | `This folder is not a Git repository` | Showed `This folder is not a Git repository` | Pass |
-| T15 | R1 | Offline | Start the app when `gh` says `error connecting to api.github.com` | `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
+| T13 | R1 | No open PRs | Start the app with no open PRs | `No open pull requests in 2627-Gasal-KPPL/kpplb_group25_prLand`; the command line stays at the bottom | First failed: the command line moved to the top of the screen. Re-tested after fix `c55510d`: showed that message, list hidden, command line at the bottom | Pass |
+| T14 | R1 | Not in a Git repository | Start the app when `gh` says `not a git repository` | `This folder is not a Git repository`; the command line stays at the bottom | Showed `This folder is not a Git repository`, command line at the bottom | Pass |
+| T15 | R1 | Offline | Start the app when `gh` says `error connecting to api.github.com` | `Cannot connect to GitHub`; the command line stays at the bottom | Showed `Cannot connect to GitHub`, command line at the bottom | Pass |
 | T16 | R1 | Unknown command | Type `foo` | `Unknown command. Commands: <list of commands>` | Showed `Unknown command. Commands: list, view <number>, open <number>, exit` | Pass |
-| T25 | R1 | `gh` takes too long | Start the app when `gh` does not answer in time | `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
+| T25 | R1 | `gh` takes too long | Start the app when `gh` does not answer in time | `Cannot connect to GitHub`; the command line stays at the bottom | Showed `Cannot connect to GitHub`, command line at the bottom | Pass |
 | T26 | R1 | Offline after an empty list | No open PRs, then `gh` cannot connect when asked for the repository name | `Cannot connect to GitHub` | Showed `Cannot connect to GitHub` | Pass |
 
 ## Sprint 1 — Open a PR in the browser (R3 / UC3)
