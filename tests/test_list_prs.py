@@ -43,10 +43,12 @@ class TestListPRs(AppTest):
             self.assertEqual(self.answer(), "Cannot connect to GitHub")
 
     async def test_t16_unknown_command(self):
+        # Imported here: src/ is only on the path once tests.helpers has run.
+        from prland.commands import USAGE
+
         async with self.app():
             await self.type("foo")
-            self.assertEqual(self.answer(),
-                             "Unknown command. Commands: list, view <number>, open <number>, exit")
+            self.assertEqual(self.answer(), f"Unknown command. Commands: {', '.join(USAGE.values())}")
 
     async def test_t25_gh_times_out(self):
         async with self.app(timeout=True):
