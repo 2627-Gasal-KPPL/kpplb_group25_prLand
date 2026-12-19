@@ -33,6 +33,7 @@ def overall_status(checks):
     if not checks:
         return "none"
     results = {check.result for check in checks}
+    # fail is worse than pending, and pending is worse than pass
     for word in ("fail", "pending"):
         if word in results:
             return word
