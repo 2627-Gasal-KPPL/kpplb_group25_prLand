@@ -20,10 +20,10 @@ class Command:
 
 def parse_command(text):
     """Split typed text into a command name and, when given, a PR number."""
-    words = text.split()
-    if not words or words[0] not in USAGE:
+    parts = text.split()
+    if not parts or parts[0] not in USAGE:
         raise ValueError(f"Unknown command. Commands: {', '.join(USAGE.values())}")
-    name, arguments = words[0], words[1:]
+    name, arguments = parts[0], parts[1:]
     if not arguments:
         return Command(name)
     if "<number>" not in USAGE[name]:
