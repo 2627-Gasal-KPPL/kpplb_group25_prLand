@@ -14,9 +14,9 @@ def open_page(number, url):
         result = subprocess.run([sys.executable, "-c", OPEN_PAGE, url],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, timeout=TIMEOUT_SECONDS, check=False)
-        opened = result.returncode == 0
+        page_opened = result.returncode == 0
     except subprocess.TimeoutExpired:
-        opened = False
-    if opened:
+        page_opened = False
+    if page_opened:
         return f"Opened PR {number} in the browser"
     return f"Cannot open the browser. Link: {url}"
